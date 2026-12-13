@@ -15,6 +15,9 @@ import {
   ReviewModeration,
   SettlementExecute,
   SettlementPrepare,
+  SubscriptionInvoiceForm,
+  SubscriptionInvoiceVerify,
+  SubscriptionPlanForm,
 } from "@/components/operations";
 type RecordRow = {
   id: string;
@@ -24,6 +27,12 @@ type RecordRow = {
   batch_date?: string;
   total_fils?: number;
   execution_reference?: string;
+  code?: string;
+  annual_price_fils?: number;
+  promotion_slots?: number;
+  published?: boolean;
+  plan_name?: string;
+  due_at?: string;
   reason?: string;
   resolution_outcome?: string;
   resolution_notes?: string;
@@ -82,10 +91,40 @@ export default async function PageScreen({
             aria-current={r === resource ? "page" : undefined}
             href={`/admin/operations?resource=${r}`}
           >
-            {r === "payment-exceptions" ? "Payment exceptions" : r[0].toUpperCase() + r.slice(1)}
+            {r === "payment-exceptions"
+              ? "Payment exceptions"
+              : r === "subscription-plans"
+                ? "Plans"
+                : r === "subscription-invoices"
+                  ? "Invoices"
+                  : r[0].toUpperCase() + r.slice(1)}
           </Link>
         ))}
       </nav>
+      {resource === "subscription-plans" &&
+        hasCapability(actor, "payments.verify") &&
+        (actor.assuranceLevel === "aal2" ? (
+          <details className="panel section-gap">
+            <summary>Configure subscription plan</summary>
+            <div className="section-gap">
+              <SubscriptionPlanForm />
+            </div>
+          </details>
+        ) : (
+          <StepUpNotice next="/admin/operations?resource=subscription-plans" />
+        ))}
+      {resource === "subscription-invoices" &&
+        hasCapability(actor, "payments.verify") &&
+        (actor.assuranceLevel === "aal2" ? (
+          <details className="panel section-gap">
+            <summary>Issue annual subscription invoice</summary>
+            <div className="section-gap">
+              <SubscriptionInvoiceForm />
+            </div>
+          </details>
+        ) : (
+          <StepUpNotice next="/admin/operations?resource=subscription-invoices" />
+        ))}
       {resource === "settlements" &&
         hasCapability(actor, "payments.verify") &&
         (actor.assuranceLevel === "aal2" ? (
@@ -106,11 +145,23 @@ export default async function PageScreen({
                 row.activity_title ??
                 (row.action ? row.action.replace(/[._]/g, " ") : undefined) ??
                 row.name ??
+                row.plan_name ??
                 row.plan ??
                 (row.batch_date ? `Settlement batch · ${row.batch_date}` : undefined) ??
                 (resource === "payment-exceptions" ? "Payment review exception" : "Refund")}
             </h3>
             {row.status && <span className="badge aqua">{row.status}</span>}
+            {row.published !== undefined && (
+              <span className="badge aqua">{row.published ? "published" : "draft"}</span>
+            )}
+            {row.annual_price_fils !== undefined && row.annual_price_fils !== null && (
+              <p className="record-meta">
+                AED {(row.annual_price_fils / 100).toFixed(2)} / year · {row.promotion_slots ?? 0} promotion slots
+              </p>
+            )}
+            {row.due_at && (
+              <p className="record-meta">Due: {dateTime(row.due_at, "en")} (Dubai)</p>
+            )}
             {row.total_fils !== undefined && (
               <p className="record-meta">Total payable: AED {(row.total_fils / 100).toFixed(2)}</p>
             )}
@@ -192,6 +243,15 @@ export default async function PageScreen({
               ) : (
                 <p className="notice">Payment verification capability required to resolve.</p>
               ))}
+            {resource === "subscription-invoices" &&
+              row.status === "pending" &&
+              hasCapability(actor, "payments.verify") &&
+              actor.assuranceLevel === "aal2" && (
+                <details>
+                  <summary>Verify subscription payment</summary>
+                  <SubscriptionInvoiceVerify id={row.id} />
+                </details>
+              )}
             {resource === "settlements" &&
               row.status === "prepared" &&
               hasCapability(actor, "payments.verify") &&

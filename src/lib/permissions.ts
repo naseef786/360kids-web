@@ -13,7 +13,14 @@ export function operationsResources(actor: Identity) {
   return [
     ...(hasCapability(actor, "content.manage") ? ["corrections", "reviews"] : []),
     ...(hasCapability(actor, "payments.read")
-      ? ["payment-exceptions", "refunds", "settlements", "subscriptions"]
+      ? [
+          "payment-exceptions",
+          "refunds",
+          "settlements",
+          "subscriptions",
+          "subscription-plans",
+          "subscription-invoices",
+        ]
       : []),
     ...(actor.roles.includes("superadmin") && hasCapability(actor, "payments.read")
       ? ["audit"]

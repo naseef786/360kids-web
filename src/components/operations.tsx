@@ -181,6 +181,97 @@ export function SettlementExecute({ id }: { id: string }) {
     </MutationForm>
   );
 }
+export function SubscriptionPlanForm() {
+  return (
+    <MutationForm
+      label="Save subscription plan"
+      submit={(data) =>
+        request("/admin/subscription-plans", "PUT", {
+          code: data.get("code"),
+          name: data.get("name"),
+          annualPriceFils: data.get("annualPriceAed")
+            ? Math.round(Number(data.get("annualPriceAed")) * 100)
+            : undefined,
+          taxBps: data.get("taxPercent")
+            ? Math.round(Number(data.get("taxPercent")) * 100)
+            : undefined,
+          promotionSlots: data.get("promotionSlots")
+            ? Number(data.get("promotionSlots"))
+            : undefined,
+          published: data.get("published") === "on",
+        })
+      }
+    >
+      <label>
+        Plan tier
+        <select name="code" required defaultValue="discover">
+          <option value="discover">Discover</option>
+          <option value="spotlight">Spotlight</option>
+          <option value="signature">Signature</option>
+        </select>
+      </label>
+      <label>
+        Display name
+        <input name="name" maxLength={120} required />
+      </label>
+      <label>
+        Annual price (AED)
+        <input name="annualPriceAed" type="number" step="0.01" min="0.01" />
+      </label>
+      <label>
+        Tax (%)
+        <input name="taxPercent" type="number" step="0.01" min="0" max="100" />
+      </label>
+      <label>
+        Concurrent promotion slots
+        <input name="promotionSlots" type="number" min="0" step="1" />
+      </label>
+      <label className="check-row">
+        <input name="published" type="checkbox" />
+        <span>Publish plan (requires price, tax, and slot limit)</span>
+      </label>
+    </MutationForm>
+  );
+}
+export function SubscriptionInvoiceForm() {
+  return (
+    <MutationForm
+      label="Issue subscription invoice"
+      submit={(data) =>
+        request("/admin/subscription-invoices", "POST", {
+          providerId: data.get("providerId"),
+          planId: data.get("planId"),
+        })
+      }
+    >
+      <label>
+        Provider ID
+        <input name="providerId" required pattern="[0-9a-fA-F-]{36}" />
+      </label>
+      <label>
+        Published plan ID
+        <input name="planId" required pattern="[0-9a-fA-F-]{36}" />
+      </label>
+    </MutationForm>
+  );
+}
+export function SubscriptionInvoiceVerify({ id }: { id: string }) {
+  return (
+    <MutationForm
+      label="Verify subscription payment"
+      submit={(data) =>
+        request(`/admin/subscription-invoices/${id}/verify`, "POST", {
+          reference: data.get("reference"),
+        })
+      }
+    >
+      <label>
+        Bank / payment reference
+        <input name="reference" minLength={3} maxLength={200} required />
+      </label>
+    </MutationForm>
+  );
+}
 export function RefundCompletion({ id }: { id: string }) {
   return (
     <MutationForm
