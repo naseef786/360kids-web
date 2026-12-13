@@ -39,6 +39,7 @@ import {
   ProviderApplication,
   ProviderReview,
   Publication,
+  ReviewForm,
   SaveButton,
   StripeTestPayment,
 } from "./mutations";
@@ -335,10 +336,13 @@ export async function ActivityScreen({ id }: { id: string }) {
   const { locale } = await serverDictionary();
   const copy = parentCopy[locale];
   const session = await identity();
-  const [a, children, sessions] = await Promise.all([
+  const [a, children, sessions, reviews] = await Promise.all([
     backend<Activity>(`/activities/${id}`, session?.token),
     session ? backend<Page<Child>>("/children?page=1&pageSize=10", session.token) : null,
     backend<Page<Session>>(`/activities/${id}/sessions?pageSize=10`),
+    backend<Page<{ id: string; rating: number; comment: string; created_at: string }>>(
+      `/activities/${id}/reviews?pageSize=10`,
+    ),
   ]);
   return (
     <Shell actor={session?.actor} publicPage>
@@ -374,6 +378,24 @@ export async function ActivityScreen({ id }: { id: string }) {
               <p className="section-gap">{a.policy}</p>
             </div>
             <SaveButton key={`${id}-${a.is_saved}`} id={id} initial={a.is_saved} locale={locale} />
+            <div>
+              <h2>{locale === "ar" ? "تقييمات العائلات" : "Family reviews"} ({reviews.total})</h2>
+              {reviews.items.length ? (
+                <div className="stack section-gap">
+                  {reviews.items.map((r) => (
+                    <article className="record-card" key={r.id}>
+                      <strong>{r.rating} / 5</strong>
+                      <p>{r.comment}</p>
+                      <p className="fine-print">{dateTime(r.created_at, locale)}</p>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p className="record-meta section-gap">
+                  {locale === "ar" ? "لا توجد تقييمات منشورة بعد." : "No published reviews yet."}
+                </p>
+              )}
+            </div>
           </div>
         </section>
         <BookingRequest
@@ -437,9 +459,10 @@ export function BookingTable({
             {[
               "Activity",
               "Session (Dubai)",
-              "Children",
+              "Participants",
               "Total",
-              "Status",
+              "Due (Dubai)",
+              "Status & next action",
               "Review",
             ].map((label) => (
               <th key={label} scope="col">
@@ -449,28 +472,40 @@ export function BookingTable({
           </tr>
         </thead>
         <tbody>
-          {items.map((b) => (
-            <tr key={b.id}>
-              <td>
-                <strong>{b.snapshot.title}</strong>
-                <p className="fine-print">{b.snapshot.provider}</p>
-              </td>
-              <td>{dateTime(b.snapshot.startsAt, locale)}</td>
-              <td>{b.quantity}</td>
-              <td>{money(b.amount_fils, locale)}</td>
-              <td>
-                <span className="badge aqua">{stateLabel(b.state, locale)}</span>
-              </td>
-              <td>
-                <Link
-                  className="btn outline small"
-                  href={`/${role}/bookings/${b.id}`}
-                >
-                  View request
-                </Link>
-              </td>
-            </tr>
-          ))}
+          {items.map((b) => {
+            const deadline = bookingDeadline(b);
+            const status = bookingStatusCopy(locale, b.state);
+            return (
+              <tr key={b.id}>
+                <td>
+                  <strong>{b.snapshot.title}</strong>
+                  <p className="fine-print">{b.snapshot.provider}</p>
+                </td>
+                <td>{dateTime(b.snapshot.startsAt, locale)}</td>
+                <td>{b.quantity}</td>
+                <td>{money(b.amount_fils, locale)}</td>
+                <td>
+                  {deadline ? (
+                    dateTime(deadline, locale)
+                  ) : (
+                    <span className="fine-print">No deadline</span>
+                  )}
+                </td>
+                <td>
+                  <span className="badge aqua">{stateLabel(b.state, locale)}</span>
+                  <p className="fine-print">{status.action}</p>
+                </td>
+                <td>
+                  <Link
+                    className="btn outline small"
+                    href={`/${role}/bookings/${b.id}`}
+                  >
+                    View request
+                  </Link>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -569,9 +604,10 @@ export async function BookingsScreen({
           ? "superadmin"
           : "partner",
     );
-  const query = await pageQuery(searchParams, ["state"]);
+  const query = await pageQuery(searchParams, ["state", "sort"]);
+  const sort = query.sort ?? (role === "parent" ? "recent" : "due");
   const data = await backend<Page<Booking>>(
-    `/bookings?${new URLSearchParams({ ...query, scope: role === "admin" ? "all" : role })}`,
+    `/bookings?${new URLSearchParams({ ...query, sort, scope: role === "admin" ? "all" : role })}`,
     token,
   );
   return (
@@ -814,6 +850,9 @@ export async function BookingDetailScreen({
             locale={locale}
             copy={role === "parent" ? copy.booking : undefined}
           />
+          {role === "parent" && b.state === "CONFIRMED" && (
+            <ReviewForm bookingId={b.id} locale={locale} />
+          )}
           {role === "parent" && b.state === "PAYMENT_DUE" && (
             <StripeTestPayment bookingId={b.id} enabled={Boolean(status.stripeTestEnabled)} />
           )}
@@ -1143,22 +1182,19 @@ export async function AdminScreen() {
         <p className="record-meta">
           Payment workflow: {data.financeEnabled ? "Enabled" : "Not enabled"}
         </p>
-        <p className="record-meta">
-          WhatsApp delivery: {data.whatsappEnabled ? "Enabled" : "Not enabled"}
-        </p>
         <div className="card-actions section-gap">
-          <Link className="btn outline small" href="/admin/support">
-            Support cases →
-          </Link>
-          <Link className="btn outline small" href="/admin/contact-submissions">
-            Contact messages →
-          </Link>
-          <Link className="btn outline small" href="/admin/content">
-            Content pages →
-          </Link>
-          <Link className="btn outline small" href="/admin/operations">
-            Audit & operations →
-          </Link>
+          {[
+            ["/admin/support", "Support cases →"],
+            ["/admin/contact-submissions", "Contact messages →"],
+            ["/admin/content", "Content pages →"],
+            ["/admin/operations", "Audit & operations →"],
+          ]
+            .filter(([href]) => canUseAdminPath(actor, href))
+            .map(([href, label]) => (
+              <Link className="btn outline small" key={href} href={href}>
+                {label}
+              </Link>
+            ))}
         </div>
       </section>
     </Shell>

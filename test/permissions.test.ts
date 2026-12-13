@@ -14,7 +14,8 @@ test("ordinary admins and parents do not inherit privileged workspace access",()
     assert.equal(canUseAdminPath(ordinaryAdmin,path),false,path);
   assert.equal(canUseAdminPath(ordinaryAdmin,"/admin/partners"),true);
   assert.equal(canUseAdminPath(parent,"/admin"),false);
-  assert.deepEqual(operationsResources(ordinaryAdmin),["contacts","campaigns"]);
+  assert.deepEqual(operationsResources(ordinaryAdmin),[]);
+  assert.equal(canUseAdminPath(ordinaryAdmin,"/admin/operations?resource=contacts"),false);
   assert.equal(bookingControls(ordinaryAdmin,"admin").verify,false);
   assert.equal(bookingControls(ordinaryAdmin,"admin").respond,false);
 });
@@ -24,10 +25,12 @@ test("delegated operators enter only their capability workspaces without an admi
   assert.equal(operatorHome(content),"/admin/programs");
   assert.equal(canUseAdminPath(finance,"/admin/bookings/synthetic"),true);
   assert.equal(canUseAdminPath(finance,"/admin/programs"),false);
+  assert.equal(canUseAdminPath(finance,"/admin/operations?resource=payment-exceptions"),true);
   assert.equal(canUseAdminPath(finance,"/admin/operations?resource=refunds"),true);
   assert.equal(canUseAdminPath(finance,"/admin/operations?resource=contacts"),false);
   assert.equal(canUseAdminPath(content,"/admin/content"),true);
   assert.equal(canUseAdminPath(content,"/admin/operations?resource=corrections"),true);
+  assert.equal(canUseAdminPath(content,"/admin/operations?resource=reviews"),true);
   assert.equal(canUseAdminPath(support,"/admin/support"),true);
   assert.equal(canUseAdminPath(support,"/admin/operations?resource=refunds"),false);
   for (const actor of [finance,support,content]) {

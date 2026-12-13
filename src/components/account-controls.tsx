@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { errorMessage } from "@/lib/client-api";
@@ -66,6 +66,7 @@ export function AuthForm({
   copy: AuthCopy;
 }) {
   const router = useRouter();
+  const hydrated = useSyncExternalStore(() => () => {}, () => true, () => false);
   const [pending, setPending] = useState(false);
   const [resending, setResending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -137,7 +138,7 @@ export function AuthForm({
       <span className="eyebrow">{copy.eyebrow}</span>
       <h1>{copy.titles[mode]}</h1>
       <p>{copy.descriptions[mode]}</p>
-      <form onSubmit={submit} className="form-stack" aria-busy={pending}>
+      <form onSubmit={submit} method="post" className="form-stack" aria-busy={pending}>
         {mode !== "update-password" && (
           <label>
             {copy.email}
@@ -204,7 +205,7 @@ export function AuthForm({
             {message}
           </p>
         )}
-        <button type="submit" className="btn" disabled={pending}>
+        <button type="submit" className="btn" disabled={!hydrated || pending}>
           {pending ? copy.pleaseWait : copy.submit[mode]}
         </button>
       </form>
@@ -226,9 +227,9 @@ export function AuthForm({
       </div>
       {(mode === "signin" || mode === "signup") && <details className="form-stack">
         <summary>{locale === "ar" ? "إعادة إرسال رابط تأكيد البريد الإلكتروني" : "Resend confirmation link"}</summary>
-        <form onSubmit={resend} className="form-stack" aria-busy={resending}>
+        <form onSubmit={resend} method="post" className="form-stack" aria-busy={resending}>
           <label>{copy.email}<input name="confirmationEmail" type="email" autoComplete="email" required maxLength={254} disabled={resending} /></label>
-          <button className="btn outline" disabled={resending}>{resending ? copy.pleaseWait : (locale === "ar" ? "إرسال رابط جديد" : "Send a new link")}</button>
+          <button type="submit" className="btn outline" disabled={!hydrated || resending}>{resending ? copy.pleaseWait : (locale === "ar" ? "إرسال رابط جديد" : "Send a new link")}</button>
         </form>
       </details>}
     </section>

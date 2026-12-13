@@ -11,12 +11,13 @@ export function hasCapability(actor: Identity | null | undefined, capability: Ca
 
 export function operationsResources(actor: Identity) {
   return [
-    ...(hasCapability(actor, "content.manage") ? ["corrections"] : []),
-    ...(hasCapability(actor, "payments.read") ? ["refunds", "subscriptions"] : []),
-    ...(actor.roles.includes("superadmin") ? [
-      ...(hasCapability(actor, "payments.read") ? ["audit"] : []),
-      "contacts", "campaigns",
-    ] : []),
+    ...(hasCapability(actor, "content.manage") ? ["corrections", "reviews"] : []),
+    ...(hasCapability(actor, "payments.read")
+      ? ["payment-exceptions", "refunds", "settlements", "subscriptions"]
+      : []),
+    ...(actor.roles.includes("superadmin") && hasCapability(actor, "payments.read")
+      ? ["audit"]
+      : []),
   ];
 }
 

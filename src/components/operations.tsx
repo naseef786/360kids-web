@@ -91,6 +91,96 @@ export function AdminTools({ resource }: { resource: string }) {
     </details>
   );
 }
+export function ExceptionResolution({ id }: { id: string }) {
+  return (
+    <MutationForm
+      label="Resolve exception"
+      submit={(data) =>
+        request(`/admin/payment-exceptions/${id}/resolve`, "POST", {
+          outcome: data.get("outcome"),
+          reference: String(data.get("reference") ?? "").trim() || undefined,
+          notes: data.get("notes"),
+        })
+      }
+    >
+      <label>
+        Resolution outcome
+        <select name="outcome" required defaultValue="refund_required">
+          <option value="refund_required">Refund required (creates refund record)</option>
+          <option value="matched_other">Matched to another record</option>
+          <option value="no_funds_received">No funds received</option>
+        </select>
+      </label>
+      <label>
+        Bank / payment reference (optional)
+        <input name="reference" minLength={2} maxLength={200} />
+      </label>
+      <label>
+        Resolution notes
+        <textarea name="notes" minLength={3} maxLength={1000} required />
+      </label>
+    </MutationForm>
+  );
+}
+export function ReviewModeration({ id }: { id: string }) {
+  return (
+    <MutationForm
+      label="Save review decision"
+      submit={(data) =>
+        request(`/admin/reviews/${id}/moderate`, "POST", {
+          status: data.get("status"),
+          reason: data.get("reason"),
+        })
+      }
+    >
+      <label>
+        Decision
+        <select name="status" required defaultValue="approved">
+          <option value="approved">Approve for public listing</option>
+          <option value="rejected">Reject review</option>
+        </select>
+      </label>
+      <label>
+        Moderation reason
+        <textarea name="reason" minLength={3} maxLength={1000} required />
+      </label>
+    </MutationForm>
+  );
+}
+export function SettlementPrepare() {
+  return (
+    <MutationForm
+      label="Prepare weekly settlement batch"
+      submit={(data) =>
+        request("/admin/settlements/prepare", "POST", {
+          batchDate: data.get("batchDate"),
+        })
+      }
+    >
+      <label>
+        Batch date (YYYY-MM-DD)
+        <input name="batchDate" type="date" required />
+      </label>
+    </MutationForm>
+  );
+}
+export function SettlementExecute({ id }: { id: string }) {
+  return (
+    <MutationForm
+      label="Mark settlement executed"
+      submit={(data) =>
+        request(`/admin/settlements/${id}/execute`, "POST", {
+          executionReference: data.get("executionReference"),
+        })
+      }
+    >
+      <label>
+        Bank / WPS execution reference
+        <input name="executionReference" minLength={3} maxLength={200} required />
+      </label>
+    </MutationForm>
+  );
+}
 export function RefundCompletion({ id }: { id: string }) {
   return (
     <MutationForm

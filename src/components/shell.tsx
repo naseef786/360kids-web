@@ -51,9 +51,17 @@ export function Header({
     <header className="app-header">
       <Brand homeLabel={dictionary.brandHome} />
       <nav className="public-nav" aria-label={dictionary.website}>
-        <Link href="/parent/activities">{dictionary.explore}</Link>
-        <Link href="/#categories">{dictionary.categories}</Link>
-        <Link href="/#how-it-works">{dictionary.howItWorks}</Link>
+        {role === "parent" ? (
+          <>
+            <Link href="/parent/activities">{dictionary.explore}</Link>
+            <Link href="/#categories">{dictionary.categories}</Link>
+            <Link href="/#how-it-works">{dictionary.howItWorks}</Link>
+          </>
+        ) : (
+          <Link href="/">
+            {locale === "ar" ? "عرض الموقع العام" : "View public site"}
+          </Link>
+        )}
       </nav>
       <div className="header-actions">
         {actor ? (

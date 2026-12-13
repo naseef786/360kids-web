@@ -324,7 +324,7 @@ export function BookingRequest({
         {error && <p className="notice error" role="alert">{error}</p>}
         <div className="card-actions">
           <Link className="btn" href={`/login?next=/activities/${activity.id}`}>
-            {copy.signIn}
+            {locale === "ar" ? "حفظ الاختيار وتسجيل الدخول" : "Save selection & sign in"}
           </Link>
           <Link className="btn outline" href={`/signup?next=/activities/${activity.id}`}>
             {locale === "ar" ? "إنشاء حساب ولي أمر" : "Create parent account"}
@@ -1280,6 +1280,45 @@ export function BookingStaffAssignment({
             </label>
           </MutationForm>
         </div>
+      </div>
+    </details>
+  );
+}
+export function ReviewForm({ bookingId, locale = "en" }: { bookingId: string; locale?: Locale }) {
+  return (
+    <details className="section-gap">
+      <summary>{locale === "ar" ? "أضف تقييماً للنشاط" : "Leave a review"}</summary>
+      <div className="section-gap">
+        <MutationForm
+          label={locale === "ar" ? "إرسال التقييم" : "Submit review"}
+          reset
+          submit={(data) =>
+            request(`/bookings/${bookingId}/review`, "POST", {
+              rating: Number(data.get("rating")),
+              comment: String(data.get("comment") ?? ""),
+            })
+          }
+        >
+          <label>
+            {locale === "ar" ? "التقييم (1 إلى 5)" : "Rating (1–5)"}
+            <select name="rating" defaultValue="5" required>
+              <option value="5">5</option>
+              <option value="4">4</option>
+              <option value="3">3</option>
+              <option value="2">2</option>
+              <option value="1">1</option>
+            </select>
+          </label>
+          <label>
+            {locale === "ar" ? "تعليقك" : "Comment"}
+            <textarea name="comment" minLength={5} maxLength={1000} required />
+          </label>
+          <p className="fine-print">
+            {locale === "ar"
+              ? "تُراجع التقييمات قبل نشرها في صفحة النشاط."
+              : "Reviews are moderated before appearing on the public activity page."}
+          </p>
+        </MutationForm>
       </div>
     </details>
   );

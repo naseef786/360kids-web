@@ -210,8 +210,8 @@ export const parentCopy = {
     request: {
       perChild: "per child",
       cancellationPolicy: "Cancellation policy",
-      signInIntroTitle: "Make room for discovery",
-      signInIntro: "Sign in to choose your children and request a place.",
+      signInIntroTitle: "Save selection & request as parent",
+      signInIntro: "Choose a session and number of children below, then sign in or create an account to submit your request.",
       signIn: "Sign in to request",
       childCount: "Number of children",
       draftNote: "Your session and count stay on this device for up to 7 days. No place is held until the provider accepts your request.",
@@ -337,8 +337,8 @@ export const parentCopy = {
     request: {
       perChild: "لكل طفل",
       cancellationPolicy: "سياسة الإلغاء",
-      signInIntroTitle: "ابدأ رحلة الاكتشاف",
-      signInIntro: "سجّل الدخول لاختيار أطفالك وطلب مكان.",
+      signInIntroTitle: "احفظ اختيارك واطلب الحجز",
+      signInIntro: "اختر الموعد وعدد الأطفال أدناه، ثم سجّل الدخول أو أنشئ حساباً لإرسال طلبك.",
       signIn: "سجّل الدخول للطلب",
       childCount: "عدد الأطفال",
       draftNote: "يُحفظ الموعد والعدد على هذا الجهاز لمدة تصل إلى 7 أيام. لا يُحجز مكان حتى يقبل المزوّد طلبك.",

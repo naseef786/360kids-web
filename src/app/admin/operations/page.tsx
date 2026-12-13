@@ -6,15 +6,31 @@ import { requireIdentity, backend } from "@/lib/server-api";
 import { pageQuery, type Search } from "@/lib/page-query";
 import type { Page } from "@/lib/types";
 import { Shell, Title, Pager, Empty } from "@/components/shell";
+import { displayReference } from "@/lib/display-reference";
+import { dateTime } from "@/lib/types";
 import { CorrectionReview } from "@/components/catalogue-editor";
 import {
-  AdminTools,
+  ExceptionResolution,
   RefundCompletion,
-  SuppressContact,
+  ReviewModeration,
+  SettlementExecute,
+  SettlementPrepare,
 } from "@/components/operations";
 type RecordRow = {
   id: string;
   provider_id?: string;
+  booking_id?: string;
+  payment_id?: string;
+  batch_date?: string;
+  total_fils?: number;
+  execution_reference?: string;
+  reason?: string;
+  resolution_outcome?: string;
+  resolution_notes?: string;
+  activity_title?: string;
+  rating?: number;
+  comment?: string;
+  moderation_reason?: string;
   action?: string;
   created_at?: string;
   message?: string;
@@ -23,9 +39,6 @@ type RecordRow = {
   status?: string;
   amount_fils?: number;
   name?: string;
-  phone_suffix?: string;
-  marketing?: string;
-  suppressed?: boolean;
   template?: string;
   details?: Record<string, unknown>;
   reference?: string;
@@ -69,45 +82,89 @@ export default async function PageScreen({
             aria-current={r === resource ? "page" : undefined}
             href={`/admin/operations?resource=${r}`}
           >
-            {r[0].toUpperCase() + r.slice(1)}
+            {r === "payment-exceptions" ? "Payment exceptions" : r[0].toUpperCase() + r.slice(1)}
           </Link>
         ))}
       </nav>
-      {resource === "contacts" || resource === "campaigns" ? (
-        <AdminTools resource={resource} />
-      ) : null}
+      {resource === "settlements" &&
+        hasCapability(actor, "payments.verify") &&
+        (actor.assuranceLevel === "aal2" ? (
+          <details className="panel section-gap">
+            <summary>Prepare weekly settlement batch</summary>
+            <div className="section-gap">
+              <SettlementPrepare />
+            </div>
+          </details>
+        ) : (
+          <StepUpNotice next="/admin/operations?resource=settlements" />
+        ))}
       <div className="stack section-gap">
         {data.items.map((row) => (
           <article className="record-card" key={row.id ?? row.provider_id}>
             <h3>
-              {row.title ?? row.action ?? row.name ?? row.plan ?? "Refund"}
+              {row.title ??
+                row.activity_title ??
+                (row.action ? row.action.replace(/[._]/g, " ") : undefined) ??
+                row.name ??
+                row.plan ??
+                (row.batch_date ? `Settlement batch · ${row.batch_date}` : undefined) ??
+                (resource === "payment-exceptions" ? "Payment review exception" : "Refund")}
             </h3>
             {row.status && <span className="badge aqua">{row.status}</span>}
+            {row.total_fils !== undefined && (
+              <p className="record-meta">Total payable: AED {(row.total_fils / 100).toFixed(2)}</p>
+            )}
+            {row.execution_reference && (
+              <p className="record-meta">Execution ref: {row.execution_reference}</p>
+            )}
+            {row.rating !== undefined && (
+              <p className="record-meta">Rating: {row.rating} / 5</p>
+            )}
+            {row.comment && <p className="record-meta">{row.comment}</p>}
+            {row.moderation_reason && (
+              <p className="record-meta">Decision note: {row.moderation_reason}</p>
+            )}
+            {row.reason && (
+              <p className="record-meta">
+                Reason: {row.reason === "review_expired" ? "Payment review window expired" : row.reason}
+              </p>
+            )}
+            {row.resolution_outcome && (
+              <p className="record-meta">
+                Resolution: {row.resolution_outcome}
+                {row.resolution_notes ? ` · ${row.resolution_notes}` : ""}
+              </p>
+            )}
+            {row.booking_id && (
+              <p className="record-meta">
+                Booking: {displayReference("booking", row.booking_id)}
+                {hasCapability(actor, "bookings.read") ? (
+                  <>
+                    {" · "}
+                    <Link className="text-link" href={`/admin/bookings/${row.booking_id}`}>
+                      Open booking
+                    </Link>
+                  </>
+                ) : null}
+              </p>
+            )}
             {row.provider_name && (
               <p className="record-meta">{row.provider_name}</p>
             )}
             {row.message && <p className="record-meta">{row.message}</p>}
-            {row.created_at && <p className="record-meta">{row.created_at}</p>}
+            {row.created_at && <p className="record-meta">{dateTime(row.created_at, "en")} (Dubai)</p>}
             {row.amount_fils !== undefined && (
               <p className="record-meta">
                 AED {(row.amount_fils / 100).toFixed(2)}
               </p>
             )}
             {row.details && (
-              <p className="record-meta wrap-id">
-                {JSON.stringify(row.details)}
-              </p>
-            )}
-            {row.phone_suffix && (
-              <p className="record-meta">
-                Phone ending {row.phone_suffix} · {row.marketing} ·{" "}
-                {row.suppressed ? "Suppressed" : "Not suppressed"}
-              </p>
-            )}
-            {row.template && (
-              <p className="record-meta">
-                Template: {row.template} · Draft only
-              </p>
+              <details>
+                <summary>Technical details</summary>
+                <p className="record-meta wrap-id">
+                  {JSON.stringify(row.details)}
+                </p>
+              </details>
             )}
             {resource === "corrections" && row.status === "pending" && (
               <details>
@@ -115,6 +172,35 @@ export default async function PageScreen({
                 <CorrectionReview id={row.id} />
               </details>
             )}
+            {resource === "reviews" && row.status === "pending" && (
+              <details>
+                <summary>Moderate review</summary>
+                <ReviewModeration id={row.id} />
+              </details>
+            )}
+            {resource === "payment-exceptions" &&
+              row.status === "open" &&
+              (hasCapability(actor, "payments.verify") ? (
+                actor.assuranceLevel === "aal2" ? (
+                  <details>
+                    <summary>Resolve exception</summary>
+                    <ExceptionResolution id={row.id} />
+                  </details>
+                ) : (
+                  <StepUpNotice next="/admin/operations?resource=payment-exceptions" />
+                )
+              ) : (
+                <p className="notice">Payment verification capability required to resolve.</p>
+              ))}
+            {resource === "settlements" &&
+              row.status === "prepared" &&
+              hasCapability(actor, "payments.verify") &&
+              actor.assuranceLevel === "aal2" && (
+                <details>
+                  <summary>Execute settlement batch</summary>
+                  <SettlementExecute id={row.id} />
+                </details>
+              )}
             {resource === "refunds" &&
               row.status === "pending" &&
               (operations.financeEnabled && hasCapability(actor,"refunds.complete") ? (
@@ -124,9 +210,6 @@ export default async function PageScreen({
                   Finance completion is not enabled during development.
                 </p>
               ))}
-            {resource === "contacts" && !row.suppressed && (
-              <SuppressContact id={row.id} />
-            )}
           </article>
         ))}
       </div>
