@@ -46,6 +46,7 @@ export type Child = {
   birth_date: string | null;
   age_years: number | null;
   age_recorded_on: string | null;
+  area: string | null;
 };
 export type Provider = {
   id: string;
@@ -80,6 +81,8 @@ export type Booking = {
   id: string;
   parent_id: string | null;
   provider_id: string;
+  session_id: string;
+  activity_id: string;
   state: string;
   version: number;
   amount_fils: number;
@@ -92,9 +95,19 @@ export type Booking = {
     provider: string;
     startsAt: string;
     policy: string;
+    listingVersion?: number;
+    unitPriceFils?: number;
     children: { id?: string; firstName: string; surname?: string | null; age?: number | null; eligible?: boolean }[];
   };
-  offer: { amountFils: number; reason?: string; expiresAt: string } | null;
+  offer: {
+    amountFils: number;
+    reason?: string;
+    expiresAt: string;
+    sessionId?: string;
+    startsAt?: string;
+    childIds?: string[];
+    allocations?: Record<string, number>;
+  } | null;
   payments?: { status: string; reference: string }[] | null;
   refunds?: { status: string; amount_fils: number }[] | null;
 };

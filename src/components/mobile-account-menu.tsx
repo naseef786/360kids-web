@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import type { WorkspaceLink } from "./workspace-nav";
 import { LanguageSwitcher } from "./language-switcher";
 import { SignOut } from "./account-controls";
 import type { Locale, ShellDictionary } from "@/lib/i18n";
@@ -13,7 +14,9 @@ export function MobileAccountMenu({
   canPartner,
   canAdmin,
   adminHref,
+  workspaceLinks = [],
 }: {
+  workspaceLinks?: WorkspaceLink[];
   signedIn: boolean;
   locale: Locale;
   dictionary: ShellDictionary;
@@ -24,19 +27,13 @@ export function MobileAccountMenu({
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
+  const dialogRef = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (!open) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    if (open && !dialogRef.current?.open) dialogRef.current?.showModal();
   }, [open]);
 
   function close() {
+    dialogRef.current?.close();
     setOpen(false);
     triggerRef.current?.focus();
   }
@@ -68,19 +65,17 @@ export function MobileAccountMenu({
       </button>
 
       {open && (
-        <div
+        <dialog
+          ref={dialogRef}
+          id="mobile-account-menu"
+          aria-label={locale === "ar" ? "قائمة الحساب" : "Account menu"}
+          onCancel={close}
           className="mobile-menu-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget) close();
           }}
         >
-          <div
-            id="mobile-account-menu"
-            className="mobile-menu-panel"
-            role="dialog"
-            aria-modal="true"
-            aria-label={locale === "ar" ? "قائمة الحساب" : "Account menu"}
-          >
+          <div className="mobile-menu-panel">
             <div className="mobile-menu-head">
               <strong>{locale === "ar" ? "الحساب والإعدادات" : "Account & Settings"}</strong>
               <button type="button" className="btn outline small" onClick={close}>
@@ -92,6 +87,12 @@ export function MobileAccountMenu({
                 <LanguageSwitcher locale={locale} label={dictionary.language} />
               </div>
               <nav className="mobile-menu-links" aria-label={dictionary.workspaceNavigation}>
+                {workspaceLinks.filter(link => !["/parent", "/partner", adminHref, "/account/security", "/parent/support"].includes(link.href)).map(link => (
+                  <Link key={link.href} href={link.href} onClick={close}>{link.label}</Link>
+                ))}
+                {!workspaceLinks.some(link => link.href === "/parent/activities") && (
+                  <Link href="/parent/activities" onClick={close}>{dictionary.explore}</Link>
+                )}
                 {signedIn ? (
                   <>
                     <Link href="/parent" onClick={() => setOpen(false)}>
@@ -139,7 +140,7 @@ export function MobileAccountMenu({
               )}
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </div>
   );

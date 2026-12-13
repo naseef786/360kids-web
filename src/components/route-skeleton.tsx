@@ -12,7 +12,7 @@ export function RouteSkeleton({
         {variant === "explore" && (
           <>
             <div className="panel skeleton" style={{ height: "72px", width: "100%" }} />
-            <div className="activity-grid">
+            <div className="activity-grid programme-grid">
               {[0, 1, 2].map((i) => (
                 <div key={i} className="activity-card">
                   <div className="skeleton" style={{ height: "176px", width: "100%" }} />

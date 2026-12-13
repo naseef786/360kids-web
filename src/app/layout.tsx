@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "@/components/workspace.css";
 import "@/components/connected.css";
+import { Suspense } from "react";
+import { MobileNavigation } from "@/components/mobile-dock";
 import { serverLocale } from "@/lib/server-locale";
 export const metadata: Metadata = {
   title: "360 Kids Activity",
@@ -24,7 +26,10 @@ export default async function RootLayout({
       dir={locale === "ar" ? "rtl" : "ltr"}
       data-scroll-behavior="smooth"
     >
-      <body>{children}</body>
+      <body>
+        {children}
+        <Suspense fallback={null}><MobileNavigation /></Suspense>
+      </body>
     </html>
   );
 }

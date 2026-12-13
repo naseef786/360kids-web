@@ -115,12 +115,12 @@ async function main() {
 
   // 3. Seed 2 Parents with 2 children each
   const fam1 = await seedUser("parent1@360kids.test", "ParentPass123!");
-  await platform.addChild(fam1, { firstName: "Zayd", surname: "Al Mansoor", ageYears: 8 });
-  await platform.addChild(fam1, { firstName: "Lina", surname: "Al Mansoor", birthDate: "2019-04-12" });
+  await platform.addChild(fam1, { firstName: "Zayd", surname: "Al Mansoor", birthDate: "2018-01-01", area: "Synthetic Area" });
+  await platform.addChild(fam1, { firstName: "Lina", surname: "Al Mansoor", birthDate: "2019-04-12", area: "Synthetic Area" });
 
   const fam2 = await seedUser("parent2@360kids.test", "ParentPass123!");
-  await platform.addChild(fam2, { firstName: "Omar", surname: "Hassan", ageYears: 7 });
-  await platform.addChild(fam2, { firstName: "Maya", surname: "Hassan", birthDate: "2020-06-15" });
+  await platform.addChild(fam2, { firstName: "Omar", surname: "Hassan", birthDate: "2019-01-01", area: "Synthetic Area" });
+  await platform.addChild(fam2, { firstName: "Maya", surname: "Hassan", birthDate: "2020-06-15", area: "Synthetic Area" });
 
   // 4. Start local Auth stub
   const authServer = createServer(async (req, res) => {
@@ -207,8 +207,8 @@ async function main() {
     };
   };
 
-  const webPort = 3000;
-  const apiPort = 4000;
+  const webPort = Number(process.env.LOCAL_WEB_PORT ?? 3000);
+  const apiPort = Number(process.env.LOCAL_API_PORT ?? 4100);
   const webOrigin = `http://localhost:${webPort}`;
   const apiOrigin = `http://127.0.0.1:${apiPort}`;
 
@@ -233,8 +233,33 @@ async function main() {
     },
   );
 
+  console.log(`FICTIONAL LOCAL FIXTURES ONLY — in-memory database and mock authentication; no real payments or delivery.`);
   console.log(`Local staging server ready at ${webOrigin} (API ${apiOrigin}, Auth ${authOrigin})`);
-  nextProc.on("exit", (code) => process.exit(code ?? 0));
+  let stopping = false;
+  async function stop(code = 0) {
+    if (stopping) return;
+    stopping = true;
+    const deadline = setTimeout(() => process.exit(1), 10000);
+    deadline.unref();
+    nextProc.kill("SIGTERM");
+    apiServer.closeAllConnections();
+    authServer.closeAllConnections();
+    try {
+      await Promise.all([
+        new Promise<void>((resolve) => apiServer.close(() => resolve())),
+        new Promise<void>((resolve) => authServer.close(() => resolve())),
+      ]);
+      await pg.close();
+      clearTimeout(deadline);
+      process.exit(code);
+    } catch {
+      process.exit(1);
+    }
+  }
+  nextProc.on("exit", (code) => void stop(code ?? 0));
+  nextProc.on("error", () => void stop(1));
+  process.once("SIGINT", () => void stop());
+  process.once("SIGTERM", () => void stop());
 }
 
 main().catch((err) => {

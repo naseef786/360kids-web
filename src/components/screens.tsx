@@ -26,6 +26,7 @@ import {
 import type { Locale } from "@/lib/i18n";
 import { Empty, Pager, Shell, Title } from "./shell";
 import { CatalogueEditor } from "./catalogue-editor";
+import { BookingStatusFilter } from "./booking-status-filter";
 import { ExploreFilters } from "./explore-filters";
 import { collectionHref, DEFAULT_COLLECTIONS, parseCollections, parseTheme } from "@/lib/storefront";
 import {
@@ -41,18 +42,14 @@ import {
   SaveButton,
   StripeTestPayment,
 } from "./mutations";
-const photos: Record<string, string> = {
-  Sports: "movement",
-  Outdoors: "movement",
-  Swimming: "movement",
-  Arts: "creativity",
-  Music: "creativity",
-  "Creative arts": "creativity",
-  Learning: "discovery",
-  "Indoor play": "discovery",
-  STEM: "discovery",
-  Nature: "discovery",
-};
+function CategoryCover({ category }: { category: string }) {
+  const tone = ["Swimming", "Sports", "Outdoors"].includes(category) ? "water"
+    : ["STEM", "Learning", "Nature"].includes(category) ? "garden"
+    : category === "Music" ? "music" : "studio";
+  return <div className={`category-cover cover-${tone}`} aria-hidden="true">
+    <Icon name={STANDARD_CATEGORIES.includes(category) ? category : category === "Creative arts" ? "Arts" : "sparkles"} size={56} />
+  </div>;
+}
 
 export const STANDARD_CATEGORIES = [
   "Sports",
@@ -77,39 +74,16 @@ export function ActivityCards({
   saved?: boolean;
 }) {
   return (
-    <div className="activity-grid">
+    <div className="activity-grid programme-grid">
       {items.map((a) => (
         <article className="activity-card" key={a.id}>
-          <div className="activity-image">
-            <Image
-              src={`/activities/${photos[a.category] ?? "discovery"}.jpg`}
-              alt=""
-              width={1024}
-              height={600}
-              sizes="(max-width:650px) 90vw, 30vw"
-            />
-          </div>
+          <CategoryCover category={a.category} />
           <div className="activity-body">
-            <span className="badge aqua">{a.category}</span>
-            <h3 className="section-gap">{a.title}</h3>
-            <p>
-              {a.provider_name} · {a.area}
-            </p>
-            <div className="activity-facts">
-              <span>
-                {copy.ages} {a.min_age}–{a.max_age}
-              </span>
-            </div>
-            <div className="activity-commercial">
-              <span>{copy.perChild}</span>
-              <strong>{money(a.price_fils, locale)}</strong>
-            </div>
-            <div className="card-actions">
-              <Link className="btn small" href={`/activities/${a.id}`}>
-                {copy.viewActivity}
-              </Link>
-              <SaveButton key={`${a.id}-${saved || a.is_saved}`} id={a.id} initial={saved || a.is_saved} />
-            </div>
+            <p className="programme-kicker">{a.category} · {copy.ages} {a.min_age}–{a.max_age}</p>
+            <h3><Link className="programme-link" href={`/activities/${a.id}`}>{a.title}</Link></h3>
+            <p className="programme-place">{[a.provider_name, a.area].filter(Boolean).join(" · ")}</p>
+            <p className="programme-price"><strong>{money(a.price_fils, locale)}</strong> {copy.perChild}</p>
+            <SaveButton key={`${a.id}-${saved || a.is_saved}`} id={a.id} initial={saved || a.is_saved} cardTitle={a.title} locale={locale} />
           </div>
         </article>
       ))}
@@ -209,40 +183,32 @@ export async function DiscoveryScreen() {
           <span className="eyebrow">{theme.heroEyebrow || copy.heroEyebrow}</span>
           <h1>{theme.heroTitle || copy.heroTitle}</h1>
           <p>{theme.heroText || copy.heroText}</p>
-          <div className="card-actions">
-            <Link className="btn" href="/parent/activities">
-              {copy.exploreActivities}
-            </Link>
-          </div>
+          <form className="hero-search" action="/parent/activities" role="search">
+            <input type="search" name="q" aria-label={copy.activity} placeholder={copy.searchPlaceholder} />
+            <button className="btn" aria-label={locale === "ar" ? "بحث" : "Search activities"}>
+              <Icon name="search" />
+            </button>
+          </form>
         </div>
-        <div className="hero-collage" aria-hidden="true">
-          <Image
-            className="collage-one"
-            src="/activities/discovery.jpg"
-            alt=""
-            width={1024}
-            height={600}
-            priority
-          />
-          <Image
-            className="collage-two"
-            src="/activities/movement.jpg"
-            alt=""
-            width={1024}
-            height={600}
-          />
-          <Image
-            className="collage-three"
-            src="/activities/creativity.jpg"
-            alt=""
-            width={1024}
-            height={600}
-          />
-          <span>✦</span>
-        </div>
+        <Image className="hero-photo" src="/activities/discovery.jpg" alt="" width={1024} height={600} sizes="(max-width: 650px) 1px, 45vw" priority />
       </section>
       </div>
-      <ExploreFilters query={{}} copy={copy} categories={categories} locale={locale} />
+      <section className="discovery-section">
+        <div className="section-heading">
+          <h2>{copy.discoverNew}</h2>
+          <Link className="text-link" href="/parent/activities">
+            {copy.viewAll} →
+          </Link>
+        </div>
+        {data.total ? (
+          <ActivityCards items={data.items} locale={locale} copy={copy} />
+        ) : (
+          <Empty
+            title={copy.emptyActivitiesTitle}
+            note={copy.emptyActivitiesNote}
+          />
+        )}
+      </section>
       {collections.length > 0 && (
         <section className="discovery-section" id="collections">
           <h2>{locale === "ar" ? "مجموعات مختارة" : "Curated Collections"}</h2>
@@ -257,8 +223,8 @@ export async function DiscoveryScreen() {
           </div>
         </section>
       )}
-      <section className="discovery-section" id="categories">
-        <h2>{copy.exploreByCategory}</h2>
+      <details className="discovery-section category-directory" id="categories">
+        <summary>{copy.exploreByCategory}</summary>
         <div className="category-grid">
           {categories.map((category, i) => (
             <Link
@@ -271,26 +237,7 @@ export async function DiscoveryScreen() {
             </Link>
           ))}
         </div>
-      </section>
-      <section className="discovery-section">
-        <div className="section-heading">
-          <h2>{copy.discoverNew}</h2>
-          <Link className="text-link" href="/parent/activities">
-            {copy.viewAll} →
-          </Link>
-        </div>
-        <p className="section-note">
-          {copy.photographyNote}
-        </p>
-        {data.total ? (
-          <ActivityCards items={data.items} locale={locale} copy={copy} />
-        ) : (
-          <Empty
-            title={copy.emptyActivitiesTitle}
-            note={copy.emptyActivitiesNote}
-          />
-        )}
-      </section>
+      </details>
       <section className="discovery-section" id="how-it-works">
         <h2>{copy.journeyTitle}</h2>
         <div className="how-grid">
@@ -359,6 +306,7 @@ export async function CatalogueScreen({
     <Shell actor={session?.actor} publicPage>
       <Title title={copy.exploreActivities} />
       <ExploreFilters
+        key={JSON.stringify(query)}
         query={query}
         copy={copy}
         categories={categories}
@@ -378,7 +326,7 @@ export async function CatalogueScreen({
           </Link>}
         </Empty>
       )}
-      <Pager data={data} query={query} base="/parent/activities" />
+      {(data.pages > 1 || data.page > 1) && <Pager data={data} query={query} base="/parent/activities" />}
     </Shell>
   );
 }
@@ -387,13 +335,11 @@ export async function ActivityScreen({ id }: { id: string }) {
   const { locale } = await serverDictionary();
   const copy = parentCopy[locale];
   const session = await identity();
-  const a = await backend<Activity>(`/activities/${id}`,session?.token);
-  const children = session
-    ? await backend<Page<Child>>("/children?page=1&pageSize=10", session.token)
-    : null;
-  const sessions = await backend<Page<Session>>(
-    `/activities/${id}/sessions?pageSize=10`,
-  );
+  const [a, children, sessions] = await Promise.all([
+    backend<Activity>(`/activities/${id}`, session?.token),
+    session ? backend<Page<Child>>("/children?page=1&pageSize=10", session.token) : null,
+    backend<Page<Session>>(`/activities/${id}/sessions?pageSize=10`),
+  ]);
   return (
     <Shell actor={session?.actor} publicPage>
       <Link className="text-link" href="/parent/activities">
@@ -407,14 +353,7 @@ export async function ActivityScreen({ id }: { id: string }) {
       </div>
       <div className="detail-grid">
         <section>
-          <Image
-            className="detail-cover"
-            src={`/activities/${photos[a.category] ?? "discovery"}.jpg`}
-            alt={copy.illustrativePhoto}
-            width={1024}
-            height={600}
-            priority
-          />
+          <CategoryCover category={a.category} />
           <div className="detail-info">
             <dl>
               <dt>{copy.ages}</dt>
@@ -434,11 +373,11 @@ export async function ActivityScreen({ id }: { id: string }) {
               <h2>{copy.cancellationPolicy}</h2>
               <p className="section-gap">{a.policy}</p>
             </div>
-            <SaveButton key={`${id}-${a.is_saved}`} id={id} initial={a.is_saved} />
+            <SaveButton key={`${id}-${a.is_saved}`} id={id} initial={a.is_saved} locale={locale} />
           </div>
         </section>
         <BookingRequest
-          key={`${a.id}-${a.version}`}
+          key={`${a.id}-${a.version}-${children?.total ?? 0}`}
           activity={a}
           childrenPage={children}
           sessionsPage={sessions}
@@ -463,38 +402,21 @@ export function BookingCards({
   role?: "parent" | "partner" | "admin";
 }) {
   return (
-    <div className="stack">
-      {items.map((b) => (
-        <article className="record-card" key={b.id}>
-          <div className="section-heading">
-            <div>
-              <h3>{b.snapshot.title}</h3>
-              <p className="record-meta">{b.snapshot.provider}</p>
-            </div>
-            <span
-              className={`badge ${b.state === "CONFIRMED" ? "green" : b.state === "REQUESTED" ? "orange" : "aqua"}`}
-            >
-              {stateLabel(b.state, locale)}
-            </span>
-          </div>
-          <p className="record-meta">
-            {dateTime(b.snapshot.startsAt, locale)} · {copy.booking.dubaiTime}
-          </p>
-          <p className="record-meta">
-            {b.quantity} {b.quantity === 1 ? copy.booking.child : copy.booking.children} ·{" "}
-            {money(b.amount_fils, locale)}
-          </p>
-          <p className="record-meta">{copy.booking.reference}: {displayReference("booking",b.id)}</p>
-          <div className="card-actions">
-            <Link
-              className="btn outline small"
-              href={`/${role}/bookings/${b.id}`}
-            >
-              {copy.booking.viewRequest}
-            </Link>
-          </div>
-        </article>
-      ))}
+    <div className="request-list">
+      {items.map(b => {
+        const deadline = bookingDeadline(b);
+        const action = role === "parent"
+          ? b.state === "PAYMENT_DUE" ? (locale === "ar" ? "راجع تعليمات الدفع" : "Review payment instructions") : bookingStatusCopy(locale, b.state).action
+          : b.state === "REQUESTED" ? (locale === "ar" ? "راجع التوفر وأجب عن الطلب" : "Review availability and respond") : null;
+        return <article className="request-row" key={b.id}>
+          <span className="request-state" data-state={b.state}>{stateLabel(b.state, locale)}</span>
+          <h3><Link href={`/${role}/bookings/${b.id}`}>{b.snapshot.title}</Link></h3>
+          <p>{b.snapshot.provider} · {dateTime(b.snapshot.startsAt, locale)} ({copy.booking.dubaiTime})</p>
+          <p>{b.quantity} {b.quantity === 1 ? copy.booking.child : copy.booking.children} · <strong>{money(b.amount_fils, locale)}</strong></p>
+          {action && <p className="request-action">{action}</p>}
+          {deadline && <p>{b.state === "PAYMENT_CHECKING" ? copy.booking.reviewDeadline : copy.booking.deadline} · {dateTime(deadline, locale)}</p>}
+        </article>;
+      })}
     </div>
   );
 }
@@ -664,38 +586,19 @@ export async function BookingsScreen({
         }
         note={role === "parent" ? copy.booking.progressNote : "Review requests, responses and booking progress."}
       />
-      <form action={path} className="bookings-toolbar">
-        <label>
-          {role === "parent" ? copy.booking.status : "Status"}
-          <select name="state" defaultValue={query.state ?? ""}>
-            <option value="">{role === "parent" ? copy.booking.allStatuses : "All statuses"}</option>
-            {[
-              "REQUESTED",
-              "OFFER_PENDING",
-              "PAYMENT_DUE",
-              "PAYMENT_CHECKING",
-              "CONFIRMED",
-              "DECLINED",
-              "EXPIRED",
-              "CANCELLED",
-            ].map((state) => (
-              <option value={state} key={state}>
-                {stateLabel(state, locale)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="btn outline">{role === "parent" ? copy.booking.apply : "Apply"}</button>
-      </form>
+      <BookingStatusFilter key={query.state ?? ""} path={path} query={query} locale={locale} />
       {data.items.length ? (
         role === "parent" ? (
           <BookingCards items={data.items} locale={locale} copy={copy} />
         ) : (
-          <BookingTable items={data.items} role={role} locale={locale} />
+          <>
+            <div className="queue-desktop"><BookingTable items={data.items} role={role} locale={locale} /></div>
+            <div className="queue-phone"><BookingCards items={data.items} role={role} locale={locale} copy={copy} /></div>
+          </>
         )
       ) : (
         <Empty
-          title={role === "parent" ? copy.booking.emptyTitle : "No requests here yet"}
+          title={query.state ? (locale === "ar" ? "لا توجد طلبات بهذه الحالة" : "No requests with this status") : copy.booking.emptyTitle}
           note={
             role === "parent"
               ? copy.booking.emptyNote
@@ -723,6 +626,17 @@ export async function BookingDetailScreen({
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const b = await backend<Booking>(`/bookings/${id}`, token);
   if (role === "parent" && b.parent_id !== actor.id) notFound();
+  const [availableChildren, availableSessions, currentActivity] = await Promise.all([
+    role === "parent" && b.state === "REQUESTED"
+      ? backend<Page<Child>>("/children?page=1&pageSize=100", token).then((page) => page.items)
+      : Promise.resolve([] as Child[]),
+    role !== "parent" && ["REQUESTED", "OFFER_PENDING"].includes(b.state)
+      ? backend<Page<Session>>(`/activities/${b.activity_id}/sessions?page=1&pageSize=100`, token).then((page) => page.items)
+      : Promise.resolve([] as Session[]),
+    role === "parent" && b.state === "REQUESTED"
+      ? backend<Activity>(`/activities/${b.activity_id}`, token).catch(() => null)
+      : Promise.resolve(null),
+  ]);
   const status = await backend<{ financeEnabled: boolean; stripeTestEnabled?: boolean }>("/status");
   const statusText = bookingStatusCopy(locale, b.state);
   const deadline = bookingDeadline(b);
@@ -748,7 +662,7 @@ export async function BookingDetailScreen({
         ← {role === "parent" ? copy.booking.allRequests : "All requests"}
       </Link>
       <Title title={b.snapshot.title} note={b.snapshot.provider} />
-      <div className="detail-grid">
+      <div className="detail-grid request-detail">
         <section className="record-card">
           <span
             className={`badge ${
@@ -768,6 +682,7 @@ export async function BookingDetailScreen({
               {timelineSteps.map((label, idx) => (
                 <li
                   key={label}
+                  aria-current={idx === stepIndex ? "step" : undefined}
                   className={idx < stepIndex ? "done" : idx === stepIndex ? "current" : ""}
                 >
                   <span>{idx + 1}</span>
@@ -818,20 +733,61 @@ export async function BookingDetailScreen({
               </>
             )}
           </dl>
-          {b.offer && (
+          {role === "partner" && ["REQUESTED", "OFFER_PENDING"].includes(b.state) && (
+            <section aria-label="Participant eligibility">
+              <h3>Participants for this request</h3>
+              <ul>
+                {b.snapshot.children.map((child, index) => (
+                  <li key={child.id ?? index}>
+                    {child.firstName || `Participant ${index + 1}`} · {child.age == null ? "Age unavailable" : `Age ${child.age} at session`} · {child.eligible === true ? "Eligible" : child.eligible === false ? "Not eligible" : "Eligibility unavailable"}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {b.offer && b.state === "OFFER_PENDING" && (
             <div className="offer-note">
               <h3>{role === "parent" ? copy.booking.providerOffer : "Provider offer"} · {money(b.offer.amountFils, locale)}</h3>
+              {role === "parent" && <dl>
+                <dt>{locale === "ar" ? "الطلب الأصلي" : "Original request"}</dt>
+                <dd>{b.snapshot.children.map((child) => child.firstName).join(", ")} · {dateTime(b.snapshot.startsAt, locale)} · {money(b.amount_fils, locale)}</dd>
+                <dt>{locale === "ar" ? "العرض المقترح" : "Proposed offer"}</dt>
+                <dd>{b.snapshot.children.filter((child) => child.id && b.offer?.childIds?.includes(child.id)).map((child) => child.firstName).join(", ")} · {dateTime(b.offer.startsAt ?? b.snapshot.startsAt, locale)} · {money(b.offer.amountFils, locale)}</dd>
+              </dl>}
               <p>{b.offer.reason}</p>
+              {b.offer.startsAt && (
+                <p>
+                  {role === "parent" ? copy.booking.session : "Offered session"}: {dateTime(b.offer.startsAt, locale)}
+                </p>
+              )}
+              {b.offer.childIds?.length ? (
+                <p>
+                  {role === "parent" ? copy.booking.children : "Offered participants"}: {b.snapshot.children
+                    .filter((child) => child.id && b.offer?.childIds?.includes(child.id))
+                    .map((child) => child.firstName)
+                    .join(", ")}
+                </p>
+              ) : null}
               <p className="fine-print">
                 {role === "parent" ? copy.booking.expires : "Expires"} {dateTime(b.offer.expiresAt, locale)}
               </p>
             </div>
           )}
-          <h3>{role === "parent" ? copy.booking.acceptedPolicy : "Accepted cancellation policy"}</h3>
-          <p className="record-meta details-policy">{b.snapshot.policy}</p>
+          {b.offer && ["PAYMENT_DUE", "PAYMENT_CHECKING", "CONFIRMED"].includes(b.state) && (
+            <details className="policy-disclosure">
+              <summary>{locale === "ar" ? "تفاصيل العرض المقبول" : "Accepted offer details"}</summary>
+              <p>{b.offer.reason}</p>
+              <p className="fine-print">{locale === "ar"
+                ? "الموعد والأطفال والإجمالي المقبول مبينة أعلاه. لم تعد مهلة الرد على العرض سارية."
+                : "The accepted session, children and total are shown above. The offer response deadline no longer applies."}</p>
+            </details>
+          )}
+          <details className="policy-disclosure"><summary>{copy.booking.acceptedPolicy}</summary>
+            <p className="record-meta details-policy">{b.snapshot.policy}</p>
+          </details>
           {b.payments?.map((payment, i) => (
             <p className="notice" key={i}>
-              {role === "parent" ? copy.booking.payment : "Payment"} {payment.status} · {payment.reference.startsWith("STRIPE-TEST:") ? "Stripe test mode" : payment.reference}
+              {role === "parent" ? copy.booking.payment : "Payment"} {locale === "ar" ? ({submitted:"تم تقديم الإثبات، بانتظار التحقق",verified:"تم التحقق",failed:"فشل"} as Record<string,string>)[payment.status] ?? payment.status : payment.status} · {payment.reference.startsWith("STRIPE-TEST:") ? "Stripe test mode" : payment.reference}
             </p>
           ))}
           {b.refunds?.map((refund, i) => (
@@ -850,6 +806,9 @@ export async function BookingDetailScreen({
             booking={b}
             actor={actor}
             mode={role}
+            availableChildren={availableChildren}
+            availableSessions={availableSessions}
+            currentActivity={currentActivity}
             finance={status.financeEnabled}
             stripeTest={status.stripeTestEnabled}
             locale={locale}
@@ -889,41 +848,40 @@ export async function ProfilesScreen({
           </Link>
         }
       />
-      <div className="panel">
-        <h2>Your account</h2>
-        <p className="record-meta">{actor.email}</p>
-        <p className="fine-print">Account ID for partner staff access</p>
-        <p className="wrap-id">{actor.id}</p>
-        <Link className="text-link" href="/reset-password">
-          Change password
-        </Link>
-      </div>
-      <section className="panel section-gap">
-        <h2>Add a child</h2>
-        <div className="section-gap">
-          <ChildEditor />
-        </div>
-      </section>
       <section className="section-gap">
-        <h2>Your children ({data.total})</h2>
+        <h2>{locale === "ar" ? "الأطفال" : "Your children"} ({data.total})</h2>
+        <details className="panel profile-editor" open={data.total === 0}>
+          <summary>{locale === "ar" ? "إضافة طفل" : "Add a child"}</summary>
+          <ChildEditor locale={locale} />
+        </details>
         <div className="stack section-gap">
           {data.items.map((child) => (
             <article className="record-card" key={child.id}>
               <h3>{child.first_name}</h3>
               <p className="record-meta">
-                {child.age_years !== null
-                  ? `Age ${child.age_years} · recorded ${child.age_recorded_on?.slice(0, 10)}`
-                  : "Birth date provided"}
+                {child.birth_date && child.surname && child.area
+                  ? `${locale === "ar" ? "تاريخ الميلاد محفوظ" : "Birth date provided"} · ${child.area}`
+                  : locale === "ar"
+                    ? "يرجى إكمال اسم العائلة وتاريخ الميلاد والمنطقة"
+                    : "Complete surname, birth date and home area"}
               </p>
               <details>
                 <summary>Edit profile</summary>
-                <ChildEditor key={JSON.stringify(child)} child={child} />
+                <ChildEditor key={JSON.stringify(child)} child={child} locale={locale} />
               </details>
             </article>
           ))}
         </div>
         <Pager data={data} query={query} base="/parent/profile" />
       </section>
+      <details className="panel profile-editor">
+        <summary>{locale === "ar" ? "تفاصيل الحساب" : "Account details"}</summary>
+        <p>{actor.email}</p>
+        <Link className="text-link" href="/account/security">{locale === "ar" ? "أمان الحساب" : "Account security"}</Link>
+        <Link className="text-link" href="/reset-password">{locale === "ar" ? "تغيير كلمة المرور" : "Change password"}</Link>
+        <p className="fine-print">{locale === "ar" ? "معرّف الحساب لصلاحيات فريق الشريك" : "Account ID for partner staff access"}</p>
+        <p className="wrap-id">{actor.id}</p>
+      </details>
     </Shell>
   );
 }
@@ -939,18 +897,17 @@ export async function SavedScreen({ searchParams }: { searchParams: Search }) {
   return (
     <Shell actor={actor}>
       <Title
-        title="Saved activities"
-        note="Keep their next favourite adventure close."
+        title={copy.family.savedTitle}
       />
       {data.items.length ? (
         <ActivityCards items={data.items} locale={locale} copy={copy} saved />
       ) : (
         <Empty
-          title="A little inspiration goes a long way"
-          note="Save activities while you explore, then find them here."
+          title={locale === "ar" ? "لا توجد أنشطة محفوظة بعد" : "No saved activities yet"}
+          note={locale === "ar" ? "اضغط على القلب أثناء تصفح الأنشطة لحفظها هنا." : "Tap the heart on an activity to keep it here."}
         >
           <Link className="btn" href="/parent/activities">
-            Explore activities
+            {copy.exploreActivities}
           </Link>
         </Empty>
       )}
@@ -1109,30 +1066,33 @@ export async function ProgramsScreen({
               {activity.min_age}–{activity.max_age} ·{" "}
               {money(activity.price_fils)}
             </p>
-            <p className="record-meta">{activity.description}</p>
-            <details>
-              <summary>Review details & policy</summary>
-              <p className="details-policy">{activity.policy}</p>
-            </details>
-            <details>
-              <summary>
-                {admin ? "Edit activity & sessions" : "Add sessions"}
-              </summary>
-              <CatalogueEditor
-                key={`${activity.id}-${activity.version}`}
-                activity={activity}
-                allowDetailsEdit={admin}
-              />
-            </details>
-            <details>
-              <summary>
-                {admin ? "Publication decision" : "Request a correction"}
-              </summary>
-              {admin ? (
-                <Publication activity={activity} />
-              ) : (
-                <CorrectionForm activity={activity} />
-              )}
+            <details className="listing-tools">
+              <summary>{admin && !activity.published ? "Review listing" : "Manage listing"}</summary>
+              <div className="stack">
+                <p className="record-meta">{activity.description}</p>
+                <h4>Cancellation policy</h4>
+                <p className="details-policy">{activity.policy}</p>
+                <details>
+                  <summary>
+                    {admin ? "Edit activity & sessions" : "Add sessions"}
+                  </summary>
+                  <CatalogueEditor
+                    key={`${activity.id}-${activity.version}`}
+                    activity={activity}
+                    allowDetailsEdit={admin}
+                  />
+                </details>
+                <details>
+                  <summary>
+                    {admin ? "Publication decision" : "Request a correction"}
+                  </summary>
+                  {admin ? (
+                    <Publication activity={activity} />
+                  ) : (
+                    <CorrectionForm activity={activity} />
+                  )}
+                </details>
+              </div>
             </details>
           </article>
         ))}
@@ -1157,15 +1117,15 @@ export async function AdminScreen() {
         title="Platform overview"
         note="A clear view of what needs your attention."
       />
-      <div className="metric-grid">
+      <div className="metric-grid review-queues">
         {[
           [
             data.counts.pending_providers,
             "Provider applications",
-            "/admin/partners",
+            "/admin/partners?status=pending",
           ],
           [data.counts.draft_activities, "Activity drafts", "/admin/programs"],
-          [data.counts.open_requests, "Open requests", "/admin/bookings"],
+          [data.counts.open_requests, "Open requests", "/admin/bookings?state=REQUESTED"],
           [
             data.counts.pending_refunds,
             "Pending refunds",

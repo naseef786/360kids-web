@@ -88,7 +88,7 @@ try {
   const child = await parent.api(
     "/children",
     "POST",
-    { firstName: "Synthetic Finance Explorer", ageYears: 7 },
+    { firstName: "Synthetic Finance Explorer", surname: "Child", birthDate: "2019-01-01", area: "Synthetic Area" },
     201,
   );
   const booking = await parent.api(

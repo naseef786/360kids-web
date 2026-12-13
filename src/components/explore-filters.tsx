@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Icon } from "./icon";
 import { useRouter } from "next/navigation";
 import type { Locale } from "@/lib/i18n";
 import type { ParentCopy } from "@/lib/parent-copy";
@@ -24,6 +25,7 @@ export function ExploreFilters({
 }) {
   const router = useRouter();
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [q, setQ] = useState(query.q ?? "");
   const [draftAge, setDraftAge] = useState(query.age ?? "");
@@ -34,22 +36,16 @@ export function ExploreFilters({
     ...new Set([...categories, ...(query.category ? [query.category] : [])]),
   ];
 
-  const activeFilters: Array<{ key: string; label: string; clear: () => void }> = [];
-  if (query.q) activeFilters.push({ key: "q", label: `${copy.activity}: ${query.q}`, clear: () => applyFilters({ q: "" }) });
-  if (query.age) activeFilters.push({ key: "age", label: `${copy.childAge}: ${query.age}`, clear: () => applyFilters({ age: "" }) });
-  if (query.area) activeFilters.push({ key: "area", label: `${copy.area}: ${query.area}`, clear: () => applyFilters({ area: "" }) });
-  if (query.category) activeFilters.push({ key: "category", label: `${copy.category}: ${query.category}`, clear: () => applyFilters({ category: "" }) });
+  const activeFilters: Array<{ key: string; label: string }> = [];
+  if (query.q) activeFilters.push({ key: "q", label: `${copy.activity}: ${query.q}` });
+  if (query.age) activeFilters.push({ key: "age", label: `${copy.childAge}: ${query.age}` });
+  if (query.area) activeFilters.push({ key: "area", label: `${copy.area}: ${query.area}` });
+  if (query.category) activeFilters.push({ key: "category", label: `${copy.category}: ${query.category}` });
+
+  const sheetCount = activeFilters.filter((filter) => filter.key !== "q").length;
 
   useEffect(() => {
-    if (!sheetOpen) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setSheetOpen(false);
-        triggerRef.current?.focus();
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    if (sheetOpen && !dialogRef.current?.open) dialogRef.current?.showModal();
   }, [sheetOpen]);
 
   function openSheet() {
@@ -60,6 +56,7 @@ export function ExploreFilters({
   }
 
   function cancelSheet() {
+    dialogRef.current?.close();
     setDraftAge(query.age ?? "");
     setDraftArea(query.area ?? "");
     setDraftCategory(query.category ?? "");
@@ -79,21 +76,20 @@ export function ExploreFilters({
     if (next.age) params.set("age", next.age);
     if (next.area.trim()) params.set("area", next.area.trim());
     if (next.category) params.set("category", next.category);
+    if (query.pageSize) params.set("pageSize", query.pageSize);
     const qs = params.toString();
+    dialogRef.current?.close();
     setSheetOpen(false);
     router.push(qs ? `${actionPath}?${qs}` : actionPath);
   }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    applyFilters({
-      age: query.age ?? "",
-      area: query.area ?? "",
-      category: query.category ?? "",
-    });
+    applyFilters();
   }
 
   function clearAll() {
+    dialogRef.current?.close();
     setQ("");
     setDraftAge("");
     setDraftArea("");
@@ -111,7 +107,7 @@ export function ExploreFilters({
             name="q"
             type="search"
             aria-label={copy.activity}
-            placeholder={copy.searchPlaceholder}
+            placeholder={locale === "ar" ? "ابحث عن نشاط" : "Search activities"}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -148,8 +144,8 @@ export function ExploreFilters({
           </label>
         )}
         <div className="filter-submit-row">
-          <button type="submit" className="btn small">
-            {locale === "ar" ? "بحث" : "Search"}
+          <button type="submit" className="btn small search-submit" aria-label={locale === "ar" ? "بحث" : "Search"}>
+            <Icon name="search" /><span>{locale === "ar" ? "بحث" : "Search"}</span>
           </button>
           <button
             ref={triggerRef}
@@ -159,8 +155,8 @@ export function ExploreFilters({
             aria-expanded={sheetOpen}
           >
             {locale === "ar" ? "تصفية" : "Filters"}
-            {activeFilters.length > 0 && (
-              <span className="filter-count-pill">{activeFilters.length}</span>
+            {sheetCount > 0 && (
+              <span className="filter-count-pill">{sheetCount}</span>
             )}
           </button>
         </div>
@@ -183,7 +179,13 @@ export function ExploreFilters({
                   key={f.key}
                   type="button"
                   className="filter-chip"
-                  onClick={f.clear}
+                  onClick={() => applyFilters({
+                    q: query.q ?? "",
+                    age: query.age ?? "",
+                    area: query.area ?? "",
+                    category: query.category ?? "",
+                    [f.key]: "",
+                  })}
                   aria-label={`${locale === "ar" ? "إزالة" : "Remove"} ${f.label}`}
                 >
                   <span>{f.label}</span>
@@ -203,10 +205,10 @@ export function ExploreFilters({
       )}
 
       {sheetOpen && (
-        <div
+        <dialog
+          ref={dialogRef}
           className="filter-sheet-backdrop"
-          role="dialog"
-          aria-modal="true"
+          onCancel={cancelSheet}
           aria-label={locale === "ar" ? "تصفية الأنشطة" : "Filter programmes"}
           onClick={(e) => {
             if (e.target === e.currentTarget) cancelSheet();
@@ -272,7 +274,7 @@ export function ExploreFilters({
               </div>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </section>
   );

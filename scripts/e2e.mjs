@@ -159,16 +159,16 @@ try {
   const child = await parent.api("/children", {
     method: "POST",
     expected: 201,
-    body: { firstName: "Synthetic Explorer", ageYears: 6 },
+    body: { firstName: "Synthetic Explorer", surname: "Child", birthDate: "2020-01-01", area: "Synthetic Area" },
   });
   await outsider.api(`/children/${child.id}`, {
     method: "PUT",
-    body: { firstName: "Unauthorized", ageYears: 7 },
+    body: { firstName: "Unauthorized", surname: "Child", birthDate: "2019-01-01", area: "Synthetic Area" },
     expected: 404,
   });
   await parent.api(`/children/${child.id}`, {
     method: "PUT",
-    body: { firstName: "Synthetic Explorer Updated", ageYears: 6 },
+    body: { firstName: "Synthetic Explorer Updated", surname: "Child", birthDate: "2020-01-01", area: "Synthetic Area" },
   });
   await parent.api(`/saved/${activity.id}`, {
     method: "PUT",
@@ -277,7 +277,7 @@ try {
   const sibling = await parent.api("/children", {
     method: "POST",
     expected: 201,
-    body: { firstName: "Synthetic Sibling", ageYears: 7 },
+    body: { firstName: "Synthetic Sibling", surname: "Child", birthDate: "2019-01-01", area: "Synthetic Area" },
   });
   const competing = [];
   for (const childId of [child.id, sibling.id])

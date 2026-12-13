@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { Icon } from "./icon";
 import { request, errorMessage, RequestError } from "@/lib/client-api";
 import type {
   Activity,
@@ -19,7 +20,7 @@ import { money, dateTime } from "@/lib/types";
 import type { Locale } from "@/lib/i18n";
 import type { ParentCopy } from "@/lib/parent-copy";
 import { clearBookingIntent, readBookingIntent, saveBookingIntent } from "@/lib/booking-intent";
-export function MutationForm({
+export function MutationForm<Result = unknown>({
   children,
   submit,
   onSuccess,
@@ -32,8 +33,8 @@ export function MutationForm({
   successMessage = "Saved successfully.",
 }: {
   children?: React.ReactNode;
-  submit: (data: FormData, key: string) => Promise<unknown>;
-  onSuccess?: () => void | Promise<void>;
+  submit: (data: FormData, key: string) => Promise<Result>;
+  onSuccess?: (result: Result) => void | Promise<void>;
   reset?: boolean;
   label?: string;
   className?: string;
@@ -61,12 +62,12 @@ export function MutationForm({
     setError("");
     setSuccess(false);
     try {
-      await submit(data, retry.current!.key);
+      const result = await submit(data, retry.current!.key);
       retry.current = null;
       if (reset) form.reset();
       setSuccess(true);
       router.refresh();
-      await onSuccess?.();
+      await onSuccess?.(result);
     } catch (e) {
       if(e instanceof RequestError && e.status < 500 && ![408,429].includes(e.status)) retry.current = null;
       setError(errorMessage(e));
@@ -99,19 +100,29 @@ export function MutationForm({
 export function SaveButton({
   id,
   initial = false,
+  cardTitle,
+  locale = "en",
 }: {
   id: string;
   initial?: boolean;
+  cardTitle?: string;
+  locale?: Locale;
 }) {
   const [saved, setSaved] = useState(initial),
     [pending, setPending] = useState(false),
     [error, setError] = useState(""),
     [needsSignIn,setNeedsSignIn] = useState(false);
   const router = useRouter();
+  const saveLabel = locale === "ar" ? "حفظ النشاط" : "Save activity";
+  const label = pending ? (locale === "ar" ? "جارٍ الحفظ…" : "Saving…")
+    : saved ? (locale === "ar" ? "إزالة من المحفوظات" : "Remove saved") : saveLabel;
   return (
-    <div>
+    <div className={cardTitle ? "programme-save" : undefined}>
       <button
-        className="btn outline small"
+        className={cardTitle ? "save-heart" : "btn outline small"}
+        type="button"
+        aria-label={cardTitle ? `${saveLabel} · ${cardTitle}` : undefined}
+        title={cardTitle ? label : undefined}
         disabled={pending}
         aria-pressed={saved}
         onClick={async () => {
@@ -130,23 +141,21 @@ export function SaveButton({
           }
         }}
       >
-        {pending ? "Saving…" : saved ? "Remove saved" : "Save activity"}
+        {cardTitle ? <Icon name="heart" /> : label}
       </button>
       {error && (
         <p role="alert" className="notice error">
-          {error} {needsSignIn && <Link href={`/login?next=${encodeURIComponent(`/activities/${id}`)}`}>Sign in</Link>}
+          {error} {needsSignIn && <Link href={`/login?next=${encodeURIComponent(`/activities/${id}`)}`}>{locale === "ar" ? "تسجيل الدخول" : "Sign in"}</Link>}
         </p>
       )}
     </div>
   );
 }
-export function ChildEditor({ child }: { child?: Child }) {
-  const [mode, setMode] = useState(
-    child?.birth_date ? "birthDate" : "ageYears",
-  );
+export function ChildEditor({ child, locale = "en" }: { child?: Child; locale?: Locale }) {
+  const ar = locale === "ar";
   return (
     <MutationForm
-      label={child ? "Update child" : "Add child"}
+      label={child ? (ar ? "حفظ التغييرات" : "Save changes") : (ar ? "إضافة طفل" : "Add child")}
       reset={!child}
       submit={(data) =>
         request(
@@ -154,17 +163,16 @@ export function ChildEditor({ child }: { child?: Child }) {
           child ? "PUT" : "POST",
           {
             firstName: data.get("firstName"),
-            surname: data.get("surname") || undefined,
-            ...(mode === "birthDate"
-              ? { birthDate: data.get("birthDate") }
-              : { ageYears: Number(data.get("ageYears")) }),
+            surname: data.get("surname"),
+            birthDate: data.get("birthDate"),
+            area: data.get("area"),
           },
         )
       }
     >
       <div className="form-grid">
         <label>
-          Preferred first name
+          {ar ? "الاسم الأول" : "Preferred first name"}
           <input
             name="firstName"
             defaultValue={child?.first_name}
@@ -173,49 +181,30 @@ export function ChildEditor({ child }: { child?: Child }) {
           />
         </label>
         <label>
-          Surname (optional)
-          <input name="surname" defaultValue={child?.surname} maxLength={200} />
+          {ar ? "اسم العائلة" : "Surname"}
+          <input name="surname" defaultValue={child?.surname} maxLength={200} required />
         </label>
         <label>
-          Age information
-          <select
-            value={mode}
-            onChange={(event) => setMode(event.target.value)}
-          >
-            <option value="ageYears">Age in years</option>
-            <option value="birthDate">Exact birth date</option>
-          </select>
+          {ar ? "تاريخ الميلاد" : "Birth date"}
+          <input
+            name="birthDate"
+            type="date"
+            max={new Intl.DateTimeFormat("en-CA", {
+              timeZone: "Asia/Dubai",
+            }).format(new Date())}
+            defaultValue={child?.birth_date?.slice(0, 10)}
+            required
+          />
         </label>
-        {mode === "ageYears" ? (
-          <label>
-            Age in years
-            <input
-              name="ageYears"
-              type="number"
-              min={0}
-              max={17}
-              defaultValue={child?.age_years ?? undefined}
-              required
-            />
-          </label>
-        ) : (
-          <label>
-            Birth date
-            <input
-              name="birthDate"
-              type="date"
-              max={new Intl.DateTimeFormat("en-CA", {
-                timeZone: "Asia/Dubai",
-              }).format(new Date())}
-              defaultValue={child?.birth_date?.slice(0, 10)}
-              required
-            />
-          </label>
-        )}
+        <label>
+          {ar ? "المنطقة السكنية" : "Home area"}
+          <input name="area" defaultValue={child?.area ?? ""} maxLength={200} required />
+        </label>
       </div>
       <p className="fine-print">
-        Age alone is enough for most activities. We’ll ask for an exact birth
-        date if eligibility is uncertain.
+        {ar
+          ? "نستخدم هذه البيانات للتحقق من ملاءمة العمر وإظهار الأنشطة القريبة."
+          : "We use these details to check age eligibility and show nearby activities."}
       </p>
     </MutationForm>
   );
@@ -245,14 +234,7 @@ export function BookingRequest({
   const [sessionPage, setSessionPage] = useState(sessionsPage),
     [sessionId, setSessionId] = useState("");
   const [childCount, setChildCount] = useState(1);
-  const [guestMode, setGuestMode] = useState<"guest" | "account">("guest");
-  const [guestEmail, setGuestEmail] = useState("");
-  const [guestChildren, setGuestChildren] = useState([
-    { firstName: "", surname: "", birthDate: "" },
-  ]);
-  const [guestPolicyAccepted, setGuestPolicyAccepted] = useState(false);
-  const [guestExistingAccount, setGuestExistingAccount] = useState(false);
-  const [guestNotice, setGuestNotice] = useState("");
+  const [restoredChildCount, setRestoredChildCount] = useState<number | null>(null);
   const sessions = sessionPage.items;
   useEffect(() => {
     let active = true;
@@ -271,6 +253,7 @@ export function BookingRequest({
         setSessionPage(page);
         setSessionId(session.id);
         setChildCount(draft.childCount);
+        setRestoredChildCount(draft.childCount);
       };
       void restore().catch(() => { /* Keep the visible first page when a saved page is unavailable. */ });
     } catch { /* Browser storage may be disabled. Booking still works without it. */ }
@@ -296,93 +279,18 @@ export function BookingRequest({
       setLoading(false);
     }
   }
-  async function submitGuestBooking(event: React.FormEvent) {
-    event.preventDefault();
-    if (!sessionId) {
-      setError(locale === "ar" ? "اختر موعداً أولاً." : "Select a session first.");
-      return;
-    }
-    setLoading(true);
-    setError("");
-    setGuestNotice("");
-    setGuestExistingAccount(false);
-    try {
-      const response = await fetch("/api/guest-booking", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          activityId: activity.id,
-          activityVersion: activity.version,
-          sessionId,
-          email: guestEmail.trim(),
-          children: guestChildren.map((child) => ({
-            firstName: child.firstName.trim(),
-            ...(child.surname.trim() ? { surname: child.surname.trim() } : {}),
-            birthDate: child.birthDate,
-          })),
-          policyAccepted: guestPolicyAccepted,
-          idempotencyKey: crypto.randomUUID(),
-        }),
-      });
-      const data = (await response.json().catch(() => ({}))) as {
-        message?: string;
-        next?: string;
-        existingAccount?: boolean;
-        needsConfirmation?: boolean;
-      };
-      if (response.status === 202 && data.needsConfirmation) {
-        setGuestNotice(data.message ?? "Check your email to confirm your address, then sign in.");
-        return;
-      }
-      if (!response.ok) {
-        if (response.status === 409 && data.existingAccount) {
-          setGuestExistingAccount(true);
-        }
-        setError(data.message ?? "Unable to submit guest booking.");
-        return;
-      }
-      try { clearBookingIntent(localStorage, activity.id); } catch { /* Storage is optional. */ }
-      router.push(data.next ?? "/parent/bookings");
-      router.refresh();
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  }
-
   if (!signedIn)
     return (
       <aside id="booking-panel" className="panel booking-form">
-        <h2>{guestMode === "guest" ? (locale === "ar" ? "الحجز كضيف" : "Book as Guest") : copy.signInIntroTitle}</h2>
+        <h2>{copy.signInIntroTitle}</h2>
         <p className="record-meta">
           {copy.from} {money(activity.price_fils, locale)} {copy.perChild}
         </p>
-        <div className="card-actions" role="tablist" aria-label={locale === "ar" ? "خيارات الحجز" : "Booking options"}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={guestMode === "guest"}
-            className={guestMode === "guest" ? "btn small" : "btn outline small"}
-            onClick={() => { setGuestMode("guest"); setError(""); }}
-          >
-            {locale === "ar" ? "الحجز كضيف" : "Book as Guest"}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={guestMode === "account"}
-            className={guestMode === "account" ? "btn small" : "btn outline small"}
-            onClick={() => { setGuestMode("account"); setError(""); }}
-          >
-            {locale === "ar" ? "تسجيل الدخول / حساب جديد" : "Sign in / Create Account"}
-          </button>
-        </div>
-
+        <p className="record-meta">{copy.signInIntro}</p>
         <label>{copy.chooseSession}
           <select value={sessionId} onChange={(event) => {
             setSessionId(event.target.value);
-            remember(event.target.value, sessionPage.page, guestMode === "guest" ? guestChildren.length : childCount);
+            remember(event.target.value, sessionPage.page, childCount);
           }}>
             <option value="">{copy.selectDate}</option>
             {sessions.map((session) => <option key={session.id} value={session.id}
@@ -391,147 +299,37 @@ export function BookingRequest({
             </option>)}
           </select>
         </label>
-        <div className="card-actions">
+        {(sessionPage.pages > 1 || sessionPage.page > 1) && <div className="card-actions">
           <button type="button" className="btn outline small" disabled={loading || sessionPage.page <= 1}
             onClick={() => void loadSessions(sessionPage.page - 1)}>{copy.previousSessions}</button>
           <button type="button" className="btn outline small" disabled={loading || sessionPage.page >= sessionPage.pages}
             onClick={() => void loadSessions(sessionPage.page + 1)}>{copy.moreSessions}</button>
-        </div>
+        </div>}
 
-        {guestMode === "guest" ? (
-          <form onSubmit={(e) => void submitGuestBooking(e)} className="stack">
-            <label>{locale === "ar" ? "البريد الإلكتروني لولي الأمر" : "Parent email"}
-              <input
-                type="email"
-                required
-                value={guestEmail}
-                onChange={(event) => setGuestEmail(event.target.value)}
-                placeholder="parent@example.com"
-              />
-            </label>
-            {guestChildren.map((child, index) => (
-              <fieldset key={index} className="panel" style={{ padding: "0.75rem" }}>
-                <legend className="fine-print">
-                  {locale === "ar" ? `الطفل ${index + 1}` : `Child ${index + 1}`}
-                </legend>
-                <div className="form-grid">
-                  <label>{locale === "ar" ? "الاسم الأول" : "First name"}
-                    <input
-                      required
-                      value={child.firstName}
-                      onChange={(event) => {
-                        const next = [...guestChildren];
-                        next[index] = { ...next[index], firstName: event.target.value };
-                        setGuestChildren(next);
-                      }}
-                    />
-                  </label>
-                  <label>{locale === "ar" ? "اسم العائلة" : "Surname"}
-                    <input
-                      value={child.surname}
-                      onChange={(event) => {
-                        const next = [...guestChildren];
-                        next[index] = { ...next[index], surname: event.target.value };
-                        setGuestChildren(next);
-                      }}
-                    />
-                  </label>
-                  <label>{locale === "ar" ? "تاريخ الميلاد" : "Date of birth"}
-                    <input
-                      type="date"
-                      required
-                      value={child.birthDate}
-                      onChange={(event) => {
-                        const next = [...guestChildren];
-                        next[index] = { ...next[index], birthDate: event.target.value };
-                        setGuestChildren(next);
-                      }}
-                    />
-                  </label>
-                </div>
-                {guestChildren.length > 1 && (
-                  <button
-                    type="button"
-                    className="btn outline small"
-                    onClick={() => {
-                      const next = guestChildren.filter((_, i) => i !== index);
-                      setGuestChildren(next);
-                      remember(sessionId, sessionPage.page, next.length);
-                    }}
-                  >
-                    {locale === "ar" ? "إزالة الطفل" : "Remove child"}
-                  </button>
-                )}
-              </fieldset>
-            ))}
-            {guestChildren.length < 10 && (
-              <button
-                type="button"
-                className="btn outline small"
-                onClick={() => {
-                  const next = [...guestChildren, { firstName: "", surname: "", birthDate: "" }];
-                  setGuestChildren(next);
-                  remember(sessionId, sessionPage.page, next.length);
-                }}
-              >
-                {locale === "ar" ? "+ إضافة طفل آخر" : "+ Add another child"}
-              </button>
-            )}
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                required
-                checked={guestPolicyAccepted}
-                onChange={(event) => setGuestPolicyAccepted(event.target.checked)}
-              />
-              <span>
-                {locale === "ar"
-                  ? "أفهم أن هذا طلب حجز وليس حجزاً مؤكداً إلا بعد موافقة المزود وتأكيد الدفع."
-                  : "I understand this is a booking request, not a confirmed place until the provider accepts and payment is verified."}
-              </span>
-            </label>
-            <p className="fine-print">
-              {locale === "ar"
-                ? `الإجمالي التقديري: ${money(activity.price_fils * guestChildren.length, locale)}`
-                : `Estimated total: ${money(activity.price_fils * guestChildren.length, locale)} (${guestChildren.length} ${guestChildren.length === 1 ? "child" : "children"})`}
-            </p>
-            {guestNotice && <p className="notice" role="status">{guestNotice}</p>}
-            {error && <p className="notice error" role="alert">{error}</p>}
-            {guestExistingAccount && (
-              <Link className="btn outline" href={`/login?next=/activities/${activity.id}`}>
-                {copy.signIn}
-              </Link>
-            )}
-            <button type="submit" className="btn" disabled={loading}>
-              {loading
-                ? (locale === "ar" ? "جاري إرسال الطلب..." : "Submitting request...")
-                : (locale === "ar" ? "إرسال طلب الحجز كضيف" : "Submit Guest Booking Request")}
-            </button>
-          </form>
-        ) : (
-          <>
-            <p className="record-meta">{copy.signInIntro}</p>
-            <label>{copy.childCount}
-              <input type="number" min={1} max={10} value={childCount}
-                onChange={(event) => {
-                  const count = Number(event.target.value);
-                  if (!Number.isInteger(count) || count < 1 || count > 10) return;
-                  setChildCount(count);
-                  remember(sessionId, sessionPage.page, count);
-                }} />
-            </label>
-            <p className="fine-print">{copy.draftNote}</p>
-            {error && <p className="notice error" role="alert">{error}</p>}
-            <div className="card-actions">
-              <Link className="btn" href={`/login?next=/activities/${activity.id}`}>
-                {copy.signIn}
-              </Link>
-              <Link className="btn outline" href={`/signup?next=/activities/${activity.id}`}>
-                {locale === "ar" ? "إنشاء حساب ولي أمر" : "Create parent account"}
-              </Link>
-            </div>
-          </>
-        )}
+        <label>{copy.childCount}
+          <input type="number" min={1} max={10} value={childCount}
+            onChange={(event) => {
+              const count = Number(event.target.value);
+              if (!Number.isInteger(count) || count < 1 || count > 10) return;
+              setChildCount(count);
+              remember(sessionId, sessionPage.page, count);
+            }} />
+        </label>
+        <p className="fine-print">{copy.draftNote}</p>
+        <p className="fine-print">
+          {locale === "ar"
+            ? "لن نطلب أسماء الأطفال أو تواريخ ميلادهم حتى تسجّل الدخول. اختيار الموعد والعدد فقط محفوظ على هذا الجهاز لمدة تصل إلى سبعة أيام."
+            : "We will not ask for children’s names or dates of birth until you sign in. Only this session and participant count are kept on this device for up to seven days."}
+        </p>
+        {error && <p className="notice error" role="alert">{error}</p>}
+        <div className="card-actions">
+          <Link className="btn" href={`/login?next=/activities/${activity.id}`}>
+            {copy.signIn}
+          </Link>
+          <Link className="btn outline" href={`/signup?next=/activities/${activity.id}`}>
+            {locale === "ar" ? "إنشاء حساب ولي أمر" : "Create parent account"}
+          </Link>
+        </div>
       </aside>
     );
   async function childPage(page: number) {
@@ -546,7 +344,7 @@ export function BookingRequest({
     }
   }
   return (
-    <aside className="panel booking-form">
+    <aside id="booking-panel" className="panel booking-form">
       <h2>{copy.title}</h2>
       <p className="record-meta">
         {copy.from} {money(activity.price_fils, locale)} {copy.perChild}
@@ -568,22 +366,22 @@ export function BookingRequest({
           <p className="notice">
             {copy.addChildNotice}
           </p>
-          <Link className="btn" href="/parent/profile">
-            {copy.addChild}
-          </Link>
+          <details className="profile-editor" open><summary>{copy.addChild}</summary><ChildEditor locale={locale} /></details>
         </>
       ) : (
         <MutationForm
           label={copy.send}
           disabled={loading || !emailVerified}
           intent={{selected,activityVersion:activity.version,sessionId}}
-          onSuccess={() => {
+          successMessage={locale === "ar" ? "تم إرسال الطلب" : "Request sent"}
+          pendingLabel={locale === "ar" ? "جارٍ إرسال الطلب…" : "Sending request…"}
+          onSuccess={(booking: { id: string }) => {
             try { clearBookingIntent(localStorage, activity.id); } catch { /* Storage is optional. */ }
-            router.push("/parent/bookings");
+            router.push(`/parent/bookings/${booking.id}`);
           }}
           submit={(data, key) => {
             if (!selected.length) throw new Error(copy.chooseChildError);
-            return request(
+            return request<{ id: string }>(
               "/bookings",
               "POST",
               {
@@ -654,6 +452,13 @@ export function BookingRequest({
             <p className="fine-print">
               {selected.length} {copy.selected} · {copy.selectionLimit}
             </p>
+            {restoredChildCount !== null && restoredChildCount !== selected.length && (
+              <p className="notice" role="status">
+                {locale === "ar"
+                  ? `اخترت ${restoredChildCount} أطفال قبل تسجيل الدخول. المحدد الآن ${selected.length}. راجع العدد قبل إرسال الطلب.`
+                  : `You planned for ${restoredChildCount} ${restoredChildCount === 1 ? "child" : "children"} before sign-in. ${selected.length} selected now. Check the count before sending.`}
+              </p>
+            )}
             <div className="check-list">
               {children.items.map((child) => (
                 <label className="check-row" key={child.id}>
@@ -703,11 +508,11 @@ export function BookingRequest({
               </p>
             )}
           </div>
-          <p>
-            <strong>
-              {copy.estimatedTotal}: {money(activity.price_fils * selected.length, locale)}
-            </strong>
-          </p>
+          <div className="request-estimate" aria-live="polite">
+            <span>{copy.estimatedTotal}</span>
+            <strong>{money(activity.price_fils * selected.length, locale)}</strong>
+            <small>{selected.length} × {money(activity.price_fils, locale)} {copy.perChild}</small>
+          </div>
           <p className="fine-print">
             {copy.noReservation}
           </p>
@@ -728,6 +533,9 @@ export function BookingActions({
   booking,
   mode,
   actor,
+  availableChildren = [],
+  availableSessions = [],
+  currentActivity = null,
   finance = false,
   stripeTest = false,
   locale = "en",
@@ -736,6 +544,9 @@ export function BookingActions({
   booking: Booking;
   mode: "parent" | "partner" | "admin";
   actor: Identity;
+  availableChildren?: Child[];
+  availableSessions?: Session[];
+  currentActivity?: Activity | null;
   finance?: boolean;
   stripeTest?: boolean;
   locale?: Locale;
@@ -744,8 +555,26 @@ export function BookingActions({
   const active = !["CANCELLED", "EXPIRED", "DECLINED"].includes(booking.state);
   const controls = bookingControls(actor,mode);
   const provider = controls.respond;
-  const submit = (action: string) => (data: FormData, key: string) =>
-    request(
+  const [selectedOfferChildren, setSelectedOfferChildren] = useState<string[]>(
+    () => booking.offer?.childIds ?? [],
+  );
+  const currentChildIds = booking.snapshot.children
+    .map((child) => child.id)
+    .filter((id): id is string => Boolean(id));
+  const [selectedEditChildren, setSelectedEditChildren] = useState<string[]>(currentChildIds);
+  const offeredChildIds = booking.offer?.childIds ?? [];
+  const offerAcceptAmount =
+    offeredChildIds.length && booking.offer?.allocations && selectedOfferChildren.length
+      ? selectedOfferChildren.reduce(
+          (sum, id) => sum + (booking.offer?.allocations?.[id] ?? 0),
+          0,
+        )
+      : (booking.offer?.amountFils ?? booking.amount_fils);
+  const submit = (action: string) => (data: FormData, key: string) => {
+    const formChildIds = data.getAll("childIds").map(String).filter(Boolean);
+    if ((action === "offer" || action === "edit-request") && !formChildIds.length)
+      throw new Error(locale === "ar" ? "اختر طفلاً واحداً على الأقل." : "Select at least one child.");
+    return request(
       `/bookings/${booking.id}/actions`,
       "POST",
       {
@@ -754,27 +583,128 @@ export function BookingActions({
         reason: data.get("reason") || undefined,
         reference: data.get("reference") || undefined,
         ...(action === "offer"
-          ? { amountFils: Math.round(Number(data.get("amount")) * 100) }
+          ? {
+              amountFils: Math.round(Number(data.get("amount")) * 100),
+              sessionId: data.get("sessionId") || undefined,
+              ...(currentChildIds.length ? { childIds: formChildIds } : {}),
+            }
+          : {}),
+        ...(action === "edit-request" ? {
+          childIds: formChildIds,
+          listingVersion: currentActivity?.version,
+          unitPriceFils: currentActivity?.price_fils,
+          agreedPolicy: currentActivity?.policy,
+          policyAccepted: data.get("policyAccepted") === "on",
+        } : {}),
+        ...(action === "accept-offer" && offeredChildIds.length
+          ? { childIds: selectedOfferChildren }
           : {}),
       },
       key,
     );
+  };
   return (
     <div className="stack section-gap">
-      {provider && booking.state === "REQUESTED" && (
-        <>
-          <MutationForm label="Accept request" submit={submit("accept")}>
-            {controls.override && <label>Override reason<textarea name="reason" required maxLength={2000} /></label>}
+      {mode === "parent" && booking.state === "REQUESTED" && availableChildren.length > 0 && (
+        <details>
+          <summary>{locale === "ar" ? "تعديل الأطفال في الطلب" : "Edit children in this request"}</summary>
+          {!currentActivity ? <p className="notice error" role="alert">
+            {locale === "ar" ? "لا تتوفر الشروط الحالية. حاول مجدداً لاحقاً." : "Current activity terms are unavailable. Please try again later."}
+          </p> :
+          <MutationForm
+            label={locale === "ar" ? "حفظ المشاركين" : "Save participants"}
+            submit={submit("edit-request")}
+            successMessage={locale === "ar" ? "تم تحديث الطلب دون تغيير الموعد النهائي" : "Request updated. The provider response deadline is unchanged."}
+          >
+            <fieldset className="stack">
+              <legend>{locale === "ar" ? "اختر طفلاً واحداً على الأقل" : "Select at least one child"}</legend>
+              {availableChildren.map((child) => (
+                <label className="inline-check" key={child.id}>
+                  <input
+                    type="checkbox"
+                    name="childIds"
+                    value={child.id}
+                    checked={selectedEditChildren.includes(child.id)}
+                    onChange={(event) => setSelectedEditChildren((before) => event.target.checked
+                      ? [...before, child.id]
+                      : before.filter((id) => id !== child.id))}
+                  />
+                  <span>{child.first_name}</span>
+                </label>
+              ))}
+            </fieldset>
+            <div className="request-estimate" aria-live="polite">
+              <span>{locale === "ar" ? "الإجمالي الجديد" : "New request total"}</span>
+              <strong>{money(currentActivity.price_fils * selectedEditChildren.length, locale)}</strong>
+              <small>{selectedEditChildren.length} × {money(currentActivity.price_fils, locale)}</small>
+            </div>
+            {(booking.snapshot.unitPriceFils !== currentActivity.price_fils || booking.snapshot.policy !== currentActivity.policy) &&
+              <p className="notice" role="status">{locale === "ar"
+                ? "تغير السعر أو الشروط منذ طلبك الأصلي. راجع الإجمالي والشروط الحالية قبل الموافقة."
+                : "The price or terms changed since your original request. Review the new total and current terms before agreeing."}</p>}
+            <details className="policy-disclosure" open={booking.snapshot.policy !== currentActivity.policy ? true : undefined}>
+              <summary>{locale === "ar" ? "الشروط الحالية" : "Current activity terms"}</summary>
+              <p className="details-policy">{currentActivity.policy}</p>
+            </details>
+            <label className="check-row">
+              <input type="checkbox" name="policyAccepted" required />
+              <span>{locale === "ar" ? "أوافق على الإجمالي الجديد والشروط الحالية" : "I agree to the new total and current terms"}</span>
+            </label>
             <p className="fine-print">
-              Accepting holds places until the payment deadline. The booking
-              remains unconfirmed.
+              {locale === "ar"
+                ? "سنراجع الأهلية والسعة من جديد. لن يتم تمديد مهلة رد المزوّد."
+                : "Eligibility and availability are checked again. The provider response deadline will not be extended."}
             </p>
-          </MutationForm>
+          </MutationForm>}
+        </details>
+      )}
+      {provider && booking.state === "REQUESTED" && (
+        <MutationForm label="Accept request" submit={submit("accept")}>
+          {controls.override && <label>Override reason<textarea name="reason" required maxLength={2000} /></label>}
+          <p className="fine-print">
+            Accepting holds places until the payment deadline. The booking
+            remains unconfirmed.
+          </p>
+        </MutationForm>
+      )}
+      {provider && ["REQUESTED", "OFFER_PENDING"].includes(booking.state) && (
+        <>
           <details>
-            <summary>Propose a different total</summary>
+            <summary>
+              {booking.state === "OFFER_PENDING"
+                ? "Replace current offer"
+                : "Propose a different total"}
+            </summary>
             <MutationForm label="Send offer" submit={submit("offer")}>
               <label>
-                Total for all children (AED)
+                Offered session
+                <select name="sessionId" defaultValue={booking.offer?.sessionId ?? booking.session_id} required>
+                  {availableSessions.map((session) => (
+                    <option key={session.id} value={session.id} disabled={session.capacity - session.allocated < 1 && session.id !== booking.offer?.sessionId}>
+                      {dateTime(session.starts_at, locale)} · {session.capacity - session.allocated} places currently unallocated
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <fieldset className="stack">
+                <legend>Children included in this offer</legend>
+                {booking.snapshot.children.map((child, index) => child.id ? (
+                  <label className="inline-check" key={child.id}>
+                    <input
+                      type="checkbox"
+                      name="childIds"
+                      value={child.id}
+                      defaultChecked={(booking.offer?.childIds ?? currentChildIds).includes(child.id)}
+                    />
+                    <span>{child.firstName || `Participant ${index + 1}`}
+                      {child.age !== undefined && child.age !== null ? ` · Age ${child.age} at session` : ""}
+                      {child.eligible !== undefined ? ` · ${child.eligible ? "Eligible" : "Not eligible"}` : ""}
+                    </span>
+                  </label>
+                ) : null)}
+              </fieldset>
+              <label>
+                Total for offered children (AED)
                 <input
                   name="amount"
                   type="number"
@@ -795,23 +725,55 @@ export function BookingActions({
               </label>
             </MutationForm>
           </details>
+          <details>
+            <summary>Decline request</summary>
+            <MutationForm label="Decline request" submit={submit("decline")}>
+              <label>
+                Reason
+                <textarea name="reason" required maxLength={2000} />
+              </label>
+            </MutationForm>
+          </details>
         </>
-      )}
-      {provider && ["REQUESTED", "OFFER_PENDING"].includes(booking.state) && (
-        <details>
-          <summary>Decline request</summary>
-          <MutationForm label="Decline request" submit={submit("decline")}>
-            <label>
-              Reason
-              <textarea name="reason" required maxLength={2000} />
-            </label>
-          </MutationForm>
-        </details>
       )}
       {mode === "parent" && booking.state === "OFFER_PENDING" && (
         <div className="stack">
+          {offeredChildIds.length > 1 && (
+            <fieldset className="stack">
+              <legend>{locale === "ar" ? "الأطفال المشمولون في العرض" : "Children to include"}</legend>
+              {booking.snapshot.children
+                .filter((c) => c.id && offeredChildIds.includes(c.id))
+                .map((c) => {
+                  const cid = c.id!;
+                  const checked = selectedOfferChildren.includes(cid);
+                  return (
+                    <label key={cid} className="inline-check">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setSelectedOfferChildren((prev) =>
+                            checked
+                              ? prev.length > 1
+                                ? prev.filter((x) => x !== cid)
+                                : prev
+                              : [...prev, cid],
+                          )
+                        }
+                      />
+                      <span>
+                        {c.firstName}
+                        {booking.offer?.allocations?.[cid] !== undefined
+                          ? ` · ${money(booking.offer.allocations[cid], locale)}`
+                          : ""}
+                      </span>
+                    </label>
+                  );
+                })}
+            </fieldset>
+          )}
           <MutationForm
-            label={`${copy?.acceptOffer ?? "Accept offer"} · ${money(booking.offer?.amountFils ?? booking.amount_fils, locale)}`}
+            label={`${copy?.acceptOffer ?? "Accept offer"} · ${money(offerAcceptAmount, locale)}`}
             submit={submit("accept-offer")}
           >
             <p className="fine-print">

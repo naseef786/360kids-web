@@ -1,7 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "./icon";
 
 export type WorkspaceLink = {
@@ -48,40 +48,44 @@ export function WorkspaceNav({
   );
 }
 
-export function ParentMobileNav({
-  label,
-  items,
-}: {
+export function MobileDock({ family, partner, admin, label, loading }: {
+  family: WorkspaceLink[];
+  partner: WorkspaceLink[];
+  admin: WorkspaceLink[];
   label: string;
-  items: WorkspaceLink[];
+  loading: string;
 }) {
   const path = usePathname();
-  const [pending, setPending] = useState<{ target: string; fromPath: string } | null>(null);
-  const pendingHref = pending && pending.fromPath === path && !isTabActive(path, pending.target) ? pending.target : null;
-  const activeHref = pendingHref ?? items.find((item) => isTabActive(path, item.href))?.href ?? null;
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const items = path === "/partner/apply" && !partner.length ? family
+    : /^\/partner(?:\/|$)/.test(path) ? partner
+    : /^\/admin(?:\/|$)/.test(path) ? admin
+    : path === "/" || /^\/(parent|activities|account)(?:\/|$)/.test(path) ? family : [];
+  const section = path === "/" || path.startsWith("/activities/") ? "/parent/activities"
+    : path.startsWith("/partner/bookings/") ? "/partner"
+    : path === "/parent" || path === "/account/security" ? "/parent/profile" : path;
+  const current = items.find(item => isTabActive(section, item.href))?.href ?? "";
+  const [selected, select] = useOptimistic(current);
+  if (!items.length) return null;
   return (
-    <nav className="mobile-tabs" aria-label={label}>
-      {items.map(({ label: itemLabel, href, icon }) => {
-        const active = activeHref === href;
-        const isPending = pendingHref === href;
-        return (
-          <Link
-            key={href}
-            href={href}
-            prefetch={true}
-            className={isPending ? "is-pending" : undefined}
-            onPointerDown={() => setPending({ target: href, fromPath: path })}
-            onClick={() => setPending({ target: href, fromPath: path })}
-            aria-current={active ? "page" : undefined}
-          >
-            <span className="mobile-tab-indicator" aria-hidden="true" />
-            <Icon name={icon} />
-            <span>{itemLabel}</span>
-          </Link>
-        );
-      })}
+    <nav className="mobile-tabs" aria-label={label} style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+      {items.map(item => (
+        <Link key={item.href} href={item.href}
+          aria-current={current === item.href ? "page" : undefined}
+          data-selected={selected === item.href || undefined}
+          onNavigate={event => {
+            event.preventDefault();
+            startTransition(() => {
+              select(item.href);
+              router.push(item.href);
+            });
+          }}>
+          <span className="tab-symbol"><Icon name={item.icon} size={22} /></span>
+          <span>{item.label}</span>
+        </Link>
+      ))}
+      <span className="sr-only" role="status">{pending ? loading : ""}</span>
     </nav>
   );
 }
-
-export const MobileBottomNav = ParentMobileNav;

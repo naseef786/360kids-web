@@ -2,12 +2,9 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   WorkspaceNav,
-  ParentMobileNav,
   type WorkspaceLink,
 } from "./workspace-nav";
-import { SignOut } from "./account-controls";
 import { NotificationLink } from "./notification-controls";
-import { LanguageSwitcher } from "./language-switcher";
 import { MobileAccountMenu } from "./mobile-account-menu";
 import { serverDictionary } from "@/lib/server-locale";
 import type { Locale, ShellDictionary } from "@/lib/i18n";
@@ -42,7 +39,9 @@ export function Header({
   role = "parent",
   locale,
   dictionary,
+  workspaceLinks = [],
 }: {
+  workspaceLinks?: WorkspaceLink[];
   actor?: Identity | null;
   role?: "parent" | "partner" | "admin";
   locale: Locale;
@@ -57,39 +56,6 @@ export function Header({
         <Link href="/#how-it-works">{dictionary.howItWorks}</Link>
       </nav>
       <div className="header-actions">
-        <div className="desktop-header-controls">
-          <LanguageSwitcher locale={locale} label={dictionary.language} />
-          {actor ? (
-            <>
-              <nav
-                className="role-links"
-                aria-label={dictionary.workspaceNavigation}
-              >
-                <Link href="/parent">{dictionary.parent}</Link>
-                {actor.roles.includes("partner") && (
-                  <Link href="/partner">{dictionary.partner}</Link>
-                )}
-                {canUseAdminPath(actor, "/admin") && (
-                  <Link href={operatorHome(actor)}>{dictionary.superadmin}</Link>
-                )}
-              </nav>
-              <SignOut
-                locale={locale}
-                label={dictionary.signOut}
-                pendingLabel={dictionary.signingOut}
-              />
-            </>
-          ) : (
-            <>
-              <Link className="btn outline" href="/login">
-                {dictionary.signIn}
-              </Link>
-              <Link className="btn" href="/partner/apply">
-                {dictionary.becomePartner}
-              </Link>
-            </>
-          )}
-        </div>
         {actor ? (
           <NotificationLink
             key={actor.id}
@@ -99,11 +65,12 @@ export function Header({
             retryLabel={dictionary.retry}
           />
         ) : (
-          <Link className="btn outline small mobile-signin-btn" href="/login">
+          <Link className="header-signin" href="/login">
             {dictionary.signIn}
           </Link>
         )}
         <MobileAccountMenu
+          workspaceLinks={workspaceLinks}
           signedIn={Boolean(actor)}
           locale={locale}
           dictionary={dictionary}
@@ -265,6 +232,7 @@ export async function Shell({
       </a>
       <Header
         actor={actor}
+        workspaceLinks={publicPage ? [] : navigation}
         role={role}
         locale={locale}
         dictionary={dictionary}
@@ -312,41 +280,6 @@ export async function Shell({
           <Footer dictionary={dictionary} />
         </main>
       </div>
-      {(() => {
-        const mobileItems: WorkspaceLink[] = publicPage && !actor
-          ? [
-              { label: locale === "ar" ? "الرئيسية" : "Home", href: "/", icon: "home" },
-              { label: dictionary.explore, href: "/parent/activities", icon: "search" },
-              { label: dictionary.signIn, href: "/login", icon: "person" },
-              { label: dictionary.becomePartner, href: "/partner/apply", icon: "grid" },
-            ]
-          : role === "partner"
-            ? [
-                { label: dictionary.nav.requests, href: "/partner", icon: "calendar" },
-                { label: dictionary.nav.listings, href: "/partner/programs", icon: "grid" },
-                { label: dictionary.nav.organizations, href: "/partner/organizations", icon: "home" },
-                { label: dictionary.nav.teamAccess, href: "/partner/team", icon: "person" },
-              ]
-            : role === "admin"
-              ? [
-                  { label: dictionary.nav.overview, href: "/admin", icon: "home" },
-                  { label: dictionary.nav.providerReviews, href: "/admin/partners", icon: "person" },
-                  { label: dictionary.nav.catalogue, href: "/admin/programs", icon: "grid" },
-                  { label: dictionary.nav.allBookings, href: "/admin/bookings", icon: "calendar" },
-                ]
-              : [
-                  { label: dictionary.explore, href: "/parent/activities", icon: "search" },
-                  { label: dictionary.nav.saved, href: "/parent/saved", icon: "heart" },
-                  { label: dictionary.nav.bookings, href: "/parent/bookings", icon: "calendar" },
-                  { label: dictionary.nav.profile, href: "/parent/profile", icon: "person" },
-                ];
-        return (
-          <ParentMobileNav
-            label={dictionary.parentNavigation}
-            items={mobileItems}
-          />
-        );
-      })()}
     </div>
   );
 }
@@ -423,6 +356,7 @@ export function Pager({
     back: string;
   };
 }) {
+  if (data.page === 1 && data.pages <= 1) return null;
   const link = (page: number) =>
     `${base}?${new URLSearchParams({ ...query, page: String(page), pageSize: String(data.pageSize) })}`;
   return (

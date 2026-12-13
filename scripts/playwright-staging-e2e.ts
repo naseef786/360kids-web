@@ -333,12 +333,13 @@ try {
 
   // Negative check: Draft programme must NOT appear publicly
   await parentPage.goto(`${webOrigin}/parent/activities?q=${encodeURIComponent(progTitle)}`);
-  assert.equal(await parentPage.locator(`text=${progTitle}`).count(), 0);
+  assert.equal(await parentPage.locator(`article:has-text("${progTitle}")`).count(), 0);
   pass("Unapproved draft programme hidden from public discovery");
 
   // Step 5: Admin publishes the programme
   await adminPage.goto(`${webOrigin}/admin/programs`);
   await adminPage.waitForSelector(`text=${progTitle}`);
+  await adminPage.click(`article:has-text("${progTitle}") summary:has-text("Review listing")`);
   await adminPage.click(`article:has-text("${progTitle}") summary:has-text("Publication decision")`);
   await adminPage.click(`article:has-text("${progTitle}") button:has-text("Publish activity")`);
   await adminPage.waitForSelector(`article:has-text("${progTitle}") >> text=Published`);
@@ -349,7 +350,8 @@ try {
   await parentPage.goto(`${webOrigin}/parent/profile`);
   await parentPage.fill('input[name="firstName"]', "Zayd");
   await parentPage.fill('input[name="surname"]', "Al Mansoor");
-  await parentPage.fill('input[name="ageYears"]', "8");
+  await parentPage.fill('input[name="birthDate"]', "2018-01-01");
+  await parentPage.fill('input[name="area"]', "Synthetic Area");
   await parentPage.click('button:has-text("Add child")');
   await parentPage.waitForSelector("text=Zayd");
 
@@ -363,7 +365,7 @@ try {
   await parentPage.check('.check-list input[type="checkbox"]');
   await parentPage.check('input[type="checkbox"][name="policyAccepted"]');
   await parentPage.click('button:has-text("Send booking request")');
-  await parentPage.waitForURL(`${webOrigin}/parent/bookings`);
+  await parentPage.waitForURL(/\/parent\/bookings\/[a-f0-9-]+$/);
   await parentPage.waitForSelector(`text=${progTitle}`);
   await parentPage.screenshot({ path: path.join(evidenceDir, "05_parent_booking_requested.png"), fullPage: true });
   pass("Parent created child, discovered programme, and submitted booking request");
