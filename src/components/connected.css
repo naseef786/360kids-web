@@ -223,6 +223,12 @@ textarea:focus-visible {
   gap: 18px;
   align-items: start;
 }
+.security-panel {
+  max-width: 560px;
+}
+.security-panel > .btn {
+  justify-self: start;
+}
 .record-card {
   padding: 24px;
   background: white;

@@ -41,7 +41,7 @@ export function SecurityScreen({next,locale}:{next:string;locale:Locale}) {
       router.replace(result.next); router.refresh();
     });
   }
-  return <section className="panel form-stack" aria-busy={busy}>
+  return <section className="panel form-stack security-panel" aria-busy={busy}>
     {error && <div className="notice error" role="alert"><p>{error}</p><button type="button" className="btn outline" disabled={busy} onClick={() => void perform(reload)}>{copy.retry}</button>{" "}<Link href={`/login?next=${encodeURIComponent(`/account/security?next=${encodeURIComponent(next)}`)}`}>{copy.signin}</Link></div>}
     {!status && !error && <p role="status">{copy.loading}</p>}
     {status?.verified ? <><p className="notice success" role="status">{copy.verified}</p><Link className="btn" href={next}>{copy.next}</Link></> : status && <>
