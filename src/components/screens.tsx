@@ -43,13 +43,33 @@ import {
   SaveButton,
   StripeTestPayment,
 } from "./mutations";
+function categoryPhoto(category: string) {
+  const c = category.toLowerCase();
+  if (/(swim|sport|outdoor|fitness|football|basketball|gym|dance|yoga|kickbox)/.test(c)) {
+    return "/activities/movement.jpg";
+  }
+  if (/(art|music|creat|workshop|party|etiquette)/.test(c)) {
+    return "/activities/creativity.jpg";
+  }
+  return "/activities/discovery.jpg";
+}
 function CategoryCover({ category }: { category: string }) {
   const tone = ["Swimming", "Sports", "Outdoors"].includes(category) ? "water"
     : ["STEM", "Learning", "Nature"].includes(category) ? "garden"
     : category === "Music" ? "music" : "studio";
-  return <div className={`category-cover cover-${tone}`} aria-hidden="true">
-    <Icon name={STANDARD_CATEGORIES.includes(category) ? category : category === "Creative arts" ? "Arts" : "sparkles"} size={56} />
-  </div>;
+  return (
+    <div className={`category-cover cover-${tone} activity-image`} aria-hidden="true">
+      <Image
+        src={categoryPhoto(category)}
+        alt=""
+        fill
+        sizes="(max-width: 640px) 120px, 360px"
+        style={{ objectFit: "cover" }}
+      />
+      <span className="cover-scrim" />
+      <span className="cover-pill">{category}</span>
+    </div>
+  );
 }
 
 export const STANDARD_CATEGORIES = [
@@ -80,10 +100,21 @@ export function ActivityCards({
         <article className="activity-card" key={a.id}>
           <CategoryCover category={a.category} />
           <div className="activity-body">
-            <p className="programme-kicker">{a.category} · {copy.ages} {a.min_age}–{a.max_age}</p>
+            <div className="activity-meta-row">
+              <span className="meta-pill">{copy.ages} {a.min_age}–{a.max_age}</span>
+              {a.area ? <span className="meta-area">{a.area}</span> : null}
+            </div>
             <h3><Link className="programme-link" href={`/activities/${a.id}`}>{a.title}</Link></h3>
-            <p className="programme-place">{[a.provider_name, a.area].filter(Boolean).join(" · ")}</p>
-            <p className="programme-price"><strong>{money(a.price_fils, locale)}</strong> {copy.perChild}</p>
+            <p className="programme-place">{a.provider_name}</p>
+            <div className="activity-card-footer">
+              <p className="programme-price">
+                <strong>{money(a.price_fils, locale)}</strong>
+                <span>{copy.perChild}</span>
+              </p>
+              <span className="card-cta-hint" aria-hidden="true">
+                {locale === "ar" ? "عرض ←" : "View →"}
+              </span>
+            </div>
             <SaveButton key={`${a.id}-${saved || a.is_saved}`} id={a.id} initial={saved || a.is_saved} cardTitle={a.title} locale={locale} />
           </div>
         </article>

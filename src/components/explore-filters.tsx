@@ -162,6 +162,28 @@ export function ExploreFilters({
         </div>
       </form>
 
+      {allCategories.length > 0 && (
+        <div className="quick-category-bar" role="group" aria-label={copy.category}>
+          <button
+            type="button"
+            className={`quick-cat-pill${!query.category ? " is-active" : ""}`}
+            onClick={() => applyFilters({ category: "" })}
+          >
+            {copy.allActivities}
+          </button>
+          {allCategories.slice(0, 8).map((c) => (
+            <button
+              key={c}
+              type="button"
+              className={`quick-cat-pill${query.category?.toLowerCase() === c.toLowerCase() ? " is-active" : ""}`}
+              onClick={() => applyFilters({ category: query.category?.toLowerCase() === c.toLowerCase() ? "" : c })}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      )}
+
       {(showResultSummary || activeFilters.length > 0) && (
         <div className="filter-summary-bar">
           {typeof totalCount === "number" && (
@@ -169,7 +191,7 @@ export function ExploreFilters({
               <strong>{totalCount}</strong>{" "}
               {locale === "ar"
                 ? totalCount === 1 ? "نشاط متاح" : "أنشطة متاحة"
-                : totalCount === 1 ? "programme found" : "programmes found"}
+                : totalCount === 1 ? "activity found" : "activities found"}
             </p>
           )}
           {activeFilters.length > 0 && (
