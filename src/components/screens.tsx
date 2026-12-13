@@ -381,11 +381,6 @@ export async function ActivityScreen({ id }: { id: string }) {
         ← {copy.allActivitiesBack}
       </Link>
       <Title title={a.title} note={`${a.provider_name} · ${a.area}`} />
-      <div className="mobile-book-cta-bar">
-        <a className="btn" href="#booking-panel">
-          {session ? copy.request.title : (locale === "ar" ? "اطلب الحجز" : "Request to Book")} · {money(a.price_fils, locale)}
-        </a>
-      </div>
       <div className="detail-grid">
         <section>
           <CategoryCover category={a.category} />
@@ -400,6 +395,11 @@ export async function ActivityScreen({ id }: { id: string }) {
               <dt>{copy.perChild}</dt>
               <dd>{money(a.price_fils, locale)}</dd>
             </dl>
+            <div className="mobile-book-cta-bar">
+              <a className="btn" href="#booking-panel">
+                {session ? copy.request.title : (locale === "ar" ? "اطلب الحجز" : "Request to Book")} · {money(a.price_fils, locale)}
+              </a>
+            </div>
             <div>
               <h2>{copy.aboutActivity}</h2>
               <p className="section-gap">{a.description}</p>
@@ -924,7 +924,7 @@ export async function ProfilesScreen({
           <summary>{locale === "ar" ? "إضافة طفل" : "Add a child"}</summary>
           <ChildEditor locale={locale} />
         </details>
-        <div className="stack section-gap">
+        <div className="card-grid section-gap">
           {data.items.map((child) => (
             <article className="record-card" key={child.id}>
               <h3>{child.first_name}</h3>
@@ -1034,7 +1034,7 @@ export async function OrganizationsScreen({
           <ProviderApplication />
         </section>
       )}
-      <div className="stack section-gap">
+      <div className="card-grid section-gap">
         {data.items.map((provider) => (
           <article className="record-card" key={provider.id}>
             <div className="section-heading">
@@ -1122,7 +1122,7 @@ export async function ProgramsScreen({
           <ActivityForm providers={providers} admin={admin} />
         </div>
       </details>
-      <div className="stack section-gap">
+      <div className="card-grid section-gap">
         {data.items.map((activity) => (
           <article className="record-card" key={activity.id}>
             <div className="section-heading">

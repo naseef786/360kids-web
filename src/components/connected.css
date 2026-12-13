@@ -167,6 +167,10 @@ textarea:focus-visible {
   grid-template-columns: 120px 1fr;
   gap: 12px;
   margin: 0;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px 20px;
 }
 .detail-info dt {
   color: var(--supporting-text);
@@ -213,6 +217,12 @@ textarea:focus-visible {
   display: grid;
   gap: 20px;
 }
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 18px;
+  align-items: start;
+}
 .record-card {
   padding: 24px;
   background: white;
@@ -236,9 +246,16 @@ textarea:focus-visible {
 .record-card summary {
   color: var(--secondary);
   font-weight: 600;
-  min-height: 44px;
-  display: flex;
+  font-size: 14px;
+  min-height: 40px;
+  width: fit-content;
+  padding: 8px 16px;
+  border: 1px solid rgba(8, 127, 140, 0.28);
+  border-radius: 999px;
+  background: rgba(8, 127, 140, 0.06);
+  display: inline-flex;
   align-items: center;
+  cursor: pointer;
 }
 .record-card dl {
   display: grid;
@@ -1363,9 +1380,32 @@ html:has(dialog[open]) { overflow: hidden; }
   }
   .mobile-tabs a, .mobile-tabs a[aria-current="page"] {
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 1px; min-width: 0; min-height: 53px; text-align: center; padding: 1px 0;
-    font-size: 12px; font-weight: 600; line-height: 1.2; color: #52616b; background: transparent;
+    gap: 2px; min-width: 0; min-height: 53px; text-align: center; padding: 2px 4px;
+    font-size: 11px; font-weight: 600; line-height: 1.2; color: #52616b; background: transparent;
     touch-action: manipulation; transition: none; border-radius: 12px;
+  }
+  .mobile-tabs a span:last-child {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .status-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+    margin-bottom: 16px;
+  }
+  .status-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .status-tabs a {
+    flex: 0 0 auto;
+    white-space: nowrap;
   }
   .tab-symbol { display: grid; place-items: center; width: 48px; height: 28px; border-radius: 16px; }
   .mobile-tabs a[data-selected], .mobile-tabs a[data-selected] svg { color: #096671; stroke: currentColor; }

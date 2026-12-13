@@ -17,7 +17,7 @@ export async function MobileNavigation() {
   const partner = actor?.roles.includes("partner") ? [
     { href: "/partner", icon: "calendar", label: d.nav.requests },
     { href: "/partner/programs", icon: "grid", label: d.nav.listings },
-    { href: "/partner/organizations", icon: "home", label: d.nav.organizations },
+    { href: "/partner/organizations", icon: "home", label: locale === "ar" ? "المؤسسات" : "Orgs" },
     { href: "/partner/team", icon: "person", label: locale === "ar" ? "الفريق" : "Team" },
   ] : [];
   const admin = [
