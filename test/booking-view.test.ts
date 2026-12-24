@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   bookingDeadline,
   bookingIsOverdue,
+  paymentStatusLabel,
+  refundStatusLabel,
   visibleInWorkspace,
 } from "../src/lib/booking-view";
 import type { Booking } from "../src/lib/client";
@@ -109,4 +111,12 @@ test("notification destinations distinguish a provider’s own family bookings a
     notificationHref({ kind: "account", workspace: "family" }, "admin"),
     "/parent",
   );
+});
+test("payment and refund statuses humanize and localize cleanly", () => {
+  assert.equal(paymentStatusLabel("submitted", "en"), "Proof submitted · awaiting verification");
+  assert.equal(paymentStatusLabel("mismatch", "ar"), "مبلغ أو مرجع غير مطابق");
+  assert.equal(paymentStatusLabel("custom_state", "en"), "custom state");
+  assert.equal(refundStatusLabel("pending", "en"), "Pending");
+  assert.equal(refundStatusLabel("completed", "ar"), "مكتمل");
+  assert.equal(refundStatusLabel("partial_hold", "en"), "partial hold");
 });

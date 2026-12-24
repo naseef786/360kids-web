@@ -81,11 +81,8 @@ export type ParentCopy = {
   request: {
     perChild: string;
     cancellationPolicy: string;
-    signInIntroTitle: string;
-    signInIntro: string;
     signIn: string;
     childCount: string;
-    draftNote: string;
     title: string;
     from: string;
     providerConfirmation: string;
@@ -154,7 +151,7 @@ export const parentCopy = {
     emptyActivitiesNote: "Approved activities will appear here as providers join.",
     journeyTitle: "From discovery to a confirmed place",
     requestPlace: "Request a place",
-    requestPlaceNote: "Choose an activity, session and children. A request does not reserve a place.",
+    requestPlaceNote: "Choose an activity and session. You can request a place as a guest or sign in to use saved child profiles.",
     reviewResponse: "Review the response",
     reviewResponseNote: "Your provider checks availability and may propose a revised total.",
     confirmBooking: "Confirm your booking",
@@ -210,11 +207,8 @@ export const parentCopy = {
     request: {
       perChild: "per child",
       cancellationPolicy: "Cancellation policy",
-      signInIntroTitle: "Save selection & request as parent",
-      signInIntro: "Choose a session and number of children below, then sign in or create an account to submit your request.",
       signIn: "Sign in to request",
       childCount: "Number of children",
-      draftNote: "Your session and count stay on this device for up to 7 days. No place is held until the provider accepts your request.",
       title: "Request a place",
       from: "From",
       providerConfirmation: "The provider confirms external availability after you send the request.",
@@ -281,7 +275,7 @@ export const parentCopy = {
     emptyActivitiesNote: "ستظهر الأنشطة المعتمدة هنا عند انضمام المزودين.",
     journeyTitle: "من الاستكشاف إلى تأكيد المكان",
     requestPlace: "اطلب مكاناً",
-    requestPlaceNote: "اختر النشاط والموعد والأطفال. إرسال الطلب لا يحجز مكاناً.",
+    requestPlaceNote: "اختر النشاط والموعد. يمكنك تقديم طلب كضيف أو تسجيل الدخول لاستخدام ملفات الأطفال المحفوظة.",
     reviewResponse: "راجع الرد",
     reviewResponseNote: "يتحقق المزود من التوفر وقد يقترح مبلغاً معدلاً.",
     confirmBooking: "أكّد الحجز",
@@ -337,11 +331,8 @@ export const parentCopy = {
     request: {
       perChild: "لكل طفل",
       cancellationPolicy: "سياسة الإلغاء",
-      signInIntroTitle: "احفظ اختيارك واطلب الحجز",
-      signInIntro: "اختر الموعد وعدد الأطفال أدناه، ثم سجّل الدخول أو أنشئ حساباً لإرسال طلبك.",
       signIn: "سجّل الدخول للطلب",
       childCount: "عدد الأطفال",
-      draftNote: "يُحفظ الموعد والعدد على هذا الجهاز لمدة تصل إلى 7 أيام. لا يُحجز مكان حتى يقبل المزوّد طلبك.",
       title: "اطلب مكاناً",
       from: "ابتداءً من",
       providerConfirmation: "يؤكد المزود التوفر الخارجي بعد إرسال الطلب.",

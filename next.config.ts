@@ -6,7 +6,7 @@ const config: NextConfig = {
   reactStrictMode: true,
   devIndicators: false,
   // The shared local preview uses 127.0.0.1 rather than Next's localhost origin.
-  allowedDevOrigins: ["127.0.0.1"],
+  allowedDevOrigins: ["127.0.0.1", ...(process.env.LAN_PREVIEW_HOST ? [process.env.LAN_PREVIEW_HOST] : [])],
   async headers() {
     return [
       {

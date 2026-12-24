@@ -23,9 +23,10 @@ async function handle(
     "Content-Type": "application/json",
   };
   try {
-    const isContact = request.method === "POST" && path.length === 1 && path[0] === "contact";
-    const isPublic = (request.method === "GET" && ["activities","content","status"].includes(path[0])) || isContact;
-    if (!isContact && (!isPublic || request.cookies.getAll().some(c => c.name.startsWith("sb-")))) {
+    const isPublicPost = request.method === "POST" &&
+      ["contact", "guest-bookings", "guest-bookings/track", "recommendations/events"].includes(path.join("/"));
+    const isPublic = (request.method === "GET" && ["activities","recommendations","content","status"].includes(path[0])) || isPublicPost;
+    if (!isPublicPost && (!isPublic || request.cookies.getAll().some(c => c.name.startsWith("sb-")))) {
       const auth = await supabase();
       const {
         data: { user }, error,

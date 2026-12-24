@@ -15,7 +15,12 @@ import type {
   Session,
 } from "@/lib/types";
 import { money, dateTime, stateLabel } from "@/lib/types";
-import { bookingDeadline } from "@/lib/booking-view";
+import {
+  bookingDeadline,
+  operatorBookingAction,
+  paymentStatusLabel,
+  refundStatusLabel,
+} from "@/lib/booking-view";
 import { displayReference } from "@/lib/display-reference";
 import { serverDictionary } from "@/lib/server-locale";
 import {
@@ -28,6 +33,8 @@ import { Empty, Pager, Shell, Title } from "./shell";
 import { CatalogueEditor } from "./catalogue-editor";
 import { BookingStatusFilter } from "./booking-status-filter";
 import { ExploreFilters } from "./explore-filters";
+import { RecommendedActivities, type RecommendationResponse } from "./recommended-activities";
+import { PreferencesPanel, type ParentPreferences } from "./preferences-panel";
 import { collectionHref, DEFAULT_COLLECTIONS, parseCollections, parseTheme } from "@/lib/storefront";
 import {
   ActivityForm,
@@ -115,6 +122,9 @@ export function ActivityCards({
                 {locale === "ar" ? "عرض ←" : "View →"}
               </span>
             </div>
+            <p className="fine-print">
+              {locale === "ar" ? "طلب حجز · يتحقق المزود من التوفر" : "Request to book · Provider checks availability"}
+            </p>
             <SaveButton key={`${a.id}-${saved || a.is_saved}`} id={a.id} initial={saved || a.is_saved} cardTitle={a.title} locale={locale} />
           </div>
         </article>
@@ -333,6 +343,21 @@ export async function CatalogueScreen({
       </Shell>
     );
   }
+  const hasFilters = Boolean(query.q || query.age || query.area || query.category);
+  let recommendations: RecommendationResponse | null = null;
+  if (!data.items.length && hasFilters) {
+    const recParams = new URLSearchParams({ limit: "6" });
+    if (query.category) recParams.set("category", query.category);
+    if (query.area) recParams.set("area", query.area);
+    if (query.age) {
+      recParams.set("ageMin", query.age);
+      recParams.set("ageMax", query.age);
+    }
+    recommendations = await backend<RecommendationResponse>(
+      `/recommendations?${recParams.toString()}`,
+      session?.token,
+    ).catch(() => null);
+  }
   const categories = [...new Set([...data.items.map((activity) => activity.category), ...STANDARD_CATEGORIES])];
   return (
     <Shell actor={session?.actor} publicPage>
@@ -349,14 +374,24 @@ export async function CatalogueScreen({
       {data.items.length ? (
         <ActivityCards items={data.items} locale={locale} copy={copy} />
       ) : (
-        <Empty
-          title={query.q || query.age || query.area || query.category ? copy.noMatches : copy.emptyActivitiesTitle}
-          note={query.q || query.age || query.area || query.category ? copy.noMatchesNote : copy.emptyActivitiesNote}
-        >
-          {(query.q || query.age || query.area || query.category) && <Link className="btn outline" href="/parent/activities">
-            {copy.clearFilters}
-          </Link>}
-        </Empty>
+        <>
+          <Empty
+            title={hasFilters ? copy.noMatches : copy.emptyActivitiesTitle}
+            note={hasFilters ? copy.noMatchesNote : copy.emptyActivitiesNote}
+          >
+            {hasFilters && <Link className="btn outline" href="/parent/activities">
+              {copy.clearFilters}
+            </Link>}
+          </Empty>
+          {recommendations && (
+            <RecommendedActivities
+              items={recommendations.items}
+              locale={locale}
+              multiAgeMismatch={recommendations.multi_age_mismatch}
+              trigger="empty_search"
+            />
+          )}
+        </>
       )}
       {(data.pages > 1 || data.page > 1) && <Pager data={data} query={query} base="/parent/activities" />}
     </Shell>
@@ -390,10 +425,24 @@ export async function ActivityScreen({ id }: { id: string }) {
               <dd>
                 {a.min_age}–{a.max_age} {copy.years}
               </dd>
+              <dt>{copy.area}</dt>
+              <dd>{a.area}</dd>
               <dt>{copy.category}</dt>
               <dd>{a.category}</dd>
               <dt>{copy.perChild}</dt>
               <dd>{money(a.price_fils, locale)}</dd>
+              <dt>{locale === "ar" ? "طريقة الحجز" : "Booking mode"}</dt>
+              <dd>
+                {locale === "ar"
+                  ? "طلب حجز · يتحقق المزود من التوفر"
+                  : "Request to book · Provider checks availability"}
+              </dd>
+              {sessions.items[0] && (
+                <>
+                  <dt>{copy.booking.session}</dt>
+                  <dd>{dateTime(sessions.items[0].starts_at, locale)} ({copy.booking.dubaiTime})</dd>
+                </>
+              )}
             </dl>
             <div className="mobile-book-cta-bar">
               <a className="btn" href="#booking-panel">
@@ -482,20 +531,32 @@ export function BookingTable({
   role: "partner" | "admin";
   locale?: Locale;
 }) {
+  const ar = locale === "ar";
+  const headers = ar
+    ? [
+        "النشاط",
+        "الموعد (دبي)",
+        "المشاركون",
+        "الإجمالي",
+        "الموعد النهائي (دبي)",
+        "الحالة والإجراء التالي",
+        "مراجعة",
+      ]
+    : [
+        "Activity",
+        "Session (Dubai)",
+        "Participants",
+        "Total",
+        "Due (Dubai)",
+        "Status & next action",
+        "Review",
+      ];
   return (
     <div className="panel row-scroll">
       <table className="data-table">
         <thead>
           <tr>
-            {[
-              "Activity",
-              "Session (Dubai)",
-              "Participants",
-              "Total",
-              "Due (Dubai)",
-              "Status & next action",
-              "Review",
-            ].map((label) => (
+            {headers.map((label) => (
               <th key={label} scope="col">
                 {label}
               </th>
@@ -505,7 +566,7 @@ export function BookingTable({
         <tbody>
           {items.map((b) => {
             const deadline = bookingDeadline(b);
-            const status = bookingStatusCopy(locale, b.state);
+            const actionText = operatorBookingAction(locale, b.state, role);
             return (
               <tr key={b.id}>
                 <td>
@@ -519,19 +580,21 @@ export function BookingTable({
                   {deadline ? (
                     dateTime(deadline, locale)
                   ) : (
-                    <span className="fine-print">No deadline</span>
+                    <span className="fine-print">
+                      {ar ? "لا يوجد موعد نهائي" : "No deadline"}
+                    </span>
                   )}
                 </td>
                 <td>
                   <span className="badge aqua">{stateLabel(b.state, locale)}</span>
-                  <p className="fine-print">{status.action}</p>
+                  <p className="fine-print">{actionText}</p>
                 </td>
                 <td>
                   <Link
                     className="btn outline small"
                     href={`/${role}/bookings/${b.id}`}
                   >
-                    View request
+                    {ar ? "عرض الطلب" : "View request"}
                   </Link>
                 </td>
               </tr>
@@ -648,10 +711,16 @@ export async function BookingsScreen({
           role === "parent"
             ? copy.booking.myBookings
             : role === "partner"
-              ? "Activity requests"
-              : "All bookings"
+              ? locale === "ar" ? "طلبات الأنشطة" : "Activity requests"
+              : locale === "ar" ? "جميع الحجوزات" : "All bookings"
         }
-        note={role === "parent" ? copy.booking.progressNote : "Review requests, responses and booking progress."}
+        note={
+          role === "parent"
+            ? copy.booking.progressNote
+            : locale === "ar"
+              ? "راجع الطلبات والردود وتقدم الحجز."
+              : "Review requests, responses and booking progress."
+        }
       />
       <BookingStatusFilter key={query.state ?? ""} path={path} query={query} locale={locale} />
       {data.items.length ? (
@@ -669,7 +738,9 @@ export async function BookingsScreen({
           note={
             role === "parent"
               ? copy.booking.emptyNote
-              : "New booking requests will appear here."
+              : locale === "ar"
+                ? "ستظهر طلبات الحجز الجديدة هنا."
+                : "New booking requests will appear here."
           }
         />
       )}
@@ -693,7 +764,7 @@ export async function BookingDetailScreen({
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const b = await backend<Booking>(`/bookings/${id}`, token);
   if (role === "parent" && b.parent_id !== actor.id) notFound();
-  const [availableChildren, availableSessions, currentActivity] = await Promise.all([
+  const [availableChildren, availableSessions, currentActivity, alternatives] = await Promise.all([
     role === "parent" && b.state === "REQUESTED"
       ? backend<Page<Child>>("/children?page=1&pageSize=100", token).then((page) => page.items)
       : Promise.resolve([] as Child[]),
@@ -702,6 +773,9 @@ export async function BookingDetailScreen({
       : Promise.resolve([] as Session[]),
     role === "parent" && b.state === "REQUESTED"
       ? backend<Activity>(`/activities/${b.activity_id}`, token).catch(() => null)
+      : Promise.resolve(null),
+    role === "parent" && ["DECLINED", "EXPIRED", "CANCELLED"].includes(b.state)
+      ? backend<RecommendationResponse & { trigger?: "declined_booking" | "expired_booking" | "cancelled_by_provider" }>(`/bookings/${b.id}/alternatives?limit=6`, token).catch(() => null)
       : Promise.resolve(null),
   ]);
   const status = await backend<{ financeEnabled: boolean; stripeTestEnabled?: boolean }>("/status");
@@ -758,7 +832,7 @@ export async function BookingDetailScreen({
               ))}
             </ol>
           )}
-          {role === "parent" && (
+          {role === "parent" ? (
             <dl className="status-summary">
               <div>
                 <dt>{copy.booking.placeStatus}</dt>
@@ -777,29 +851,44 @@ export async function BookingDetailScreen({
                 </dd>
               </div>
             </dl>
+          ) : (
+            <dl className="status-summary">
+              <div>
+                <dt>{locale === "ar" ? "الحالة" : "Status"}</dt>
+                <dd>{stateLabel(b.state, locale)}</dd>
+              </div>
+              <div>
+                <dt>{locale === "ar" ? "الإجراء التالي" : "Next action"}</dt>
+                <dd>{operatorBookingAction(locale, b.state, role)}</dd>
+              </div>
+              <div>
+                <dt>{locale === "ar" ? "الموعد النهائي" : "Deadline"}</dt>
+                <dd>
+                  {deadline
+                    ? `${dateTime(deadline, locale)} · ${copy.booking.dubaiTime}`
+                    : locale === "ar" ? "لا يوجد موعد نهائي" : "No deadline"}
+                </dd>
+              </div>
+            </dl>
           )}
           <dl>
-            <dt>{role === "parent" ? copy.booking.session : "Session"}</dt>
+            <dt>{role === "parent" ? copy.booking.session : locale === "ar" ? "الموعد" : "Session"}</dt>
             <dd>{dateTime(b.snapshot.startsAt, locale)} ({copy.booking.dubaiTime})</dd>
-            <dt>{role === "parent" ? copy.booking.children : "Children"}</dt>
+            <dt>{role === "parent" ? copy.booking.children : locale === "ar" ? "الأطفال" : "Children"}</dt>
             <dd>{b.snapshot.children.map((c) => c.firstName).join(", ")}</dd>
-            <dt>{role === "parent" ? copy.booking.total : "Total"}</dt>
+            <dt>{role === "parent" ? copy.booking.total : locale === "ar" ? "الإجمالي" : "Total"}</dt>
             <dd>{money(b.amount_fils, locale)}</dd>
-            <dt>{role === "parent" ? copy.booking.reference : "Request reference"}</dt>
+            <dt>{role === "parent" ? copy.booking.reference : locale === "ar" ? "مرجع الطلب" : "Request reference"}</dt>
             <dd>{displayReference("booking",b.id)}</dd>
-            {b.state === "REQUESTED" && (
-              <>
-                <dt>{role === "parent" ? copy.booking.responseDue : "Response due"}</dt>
-                <dd>{dateTime(b.response_due_at, locale)}</dd>
-              </>
-            )}
-            {b.payment_due_at && b.state === "PAYMENT_DUE" && (
-              <>
-                <dt>{role === "parent" ? copy.booking.paymentDeadline : "Payment deadline"}</dt>
-                <dd>{dateTime(b.payment_due_at, locale)}</dd>
-              </>
-            )}
           </dl>
+          {b.guest_contact && (
+            <dl>
+              <dt>{locale === "ar" ? "بيانات تواصل الضيف" : "Guest contact"}</dt>
+              <dd>{b.guest_contact.name} · <bdi>{b.guest_contact.email}</bdi></dd>
+              <dt>{locale === "ar" ? "رقم تتبع الحجز" : "Guest booking ID"}</dt>
+              <dd><bdi>{b.id}</bdi></dd>
+            </dl>
+          )}
           {role === "partner" && ["REQUESTED", "OFFER_PENDING"].includes(b.state) && (
             <section aria-label="Participant eligibility">
               <h3>Participants for this request</h3>
@@ -854,12 +943,17 @@ export async function BookingDetailScreen({
           </details>
           {b.payments?.map((payment, i) => (
             <p className="notice" key={i}>
-              {role === "parent" ? copy.booking.payment : "Payment"} {locale === "ar" ? ({submitted:"تم تقديم الإثبات، بانتظار التحقق",verified:"تم التحقق",failed:"فشل"} as Record<string,string>)[payment.status] ?? payment.status : payment.status} · {payment.reference.startsWith("STRIPE-TEST:") ? "Stripe test mode" : payment.reference}
+              {role === "parent" ? copy.booking.payment : locale === "ar" ? "الدفع" : "Payment"} ·{" "}
+              {paymentStatusLabel(payment.status, locale)} ·{" "}
+              {payment.reference.startsWith("STRIPE-TEST:")
+                ? locale === "ar" ? "وضع اختبار Stripe" : "Stripe test mode"
+                : payment.reference}
             </p>
           ))}
           {b.refunds?.map((refund, i) => (
             <p className="notice" key={i}>
-              {role === "parent" ? copy.booking.refund : "Refund"} {refund.status} · {money(refund.amount_fils, locale)}
+              {role === "parent" ? copy.booking.refund : locale === "ar" ? "الاسترداد" : "Refund"} ·{" "}
+              {refundStatusLabel(refund.status, locale)} · {money(refund.amount_fils, locale)}
             </p>
           ))}
         </section>
@@ -892,6 +986,27 @@ export async function BookingDetailScreen({
           )}
         </section>
       </div>
+      {role === "parent" && alternatives && (
+        <RecommendedActivities
+          items={alternatives.items}
+          locale={locale}
+          multiAgeMismatch={alternatives.multi_age_mismatch}
+          trigger={
+            b.state === "EXPIRED"
+              ? "expired_booking"
+              : b.state === "CANCELLED"
+                ? "cancelled_by_provider"
+                : "declined_booking"
+          }
+          heading={
+            b.state === "EXPIRED"
+              ? locale === "ar" ? "انتهت صلاحية الطلب — استكشف خيارات أخرى" : "Request expired — explore similar activities"
+              : b.state === "CANCELLED"
+                ? locale === "ar" ? "تم إلغاء الطلب من قبل المزوّد — استكشف بدائل" : "Cancelled by provider — explore alternatives"
+                : locale === "ar" ? "استكشف أنشطة مشابهة" : "Explore similar activities"
+          }
+        />
+      )}
     </Shell>
   );
 }
@@ -903,10 +1018,16 @@ export async function ProfilesScreen({
   const { locale } = await serverDictionary();
   const { actor, token } = await requireIdentity("/parent/profile"),
     query = await pageQuery(searchParams),
-    data = await backend<Page<Child>>(
-      `/children?${new URLSearchParams(query)}`,
-      token,
-    );
+    [data, preferences] = await Promise.all([
+      backend<Page<Child>>(`/children?${new URLSearchParams(query)}`, token),
+      backend<ParentPreferences>("/preferences", token).catch(() => ({
+        preferred_area: null,
+        preferred_categories: [],
+        email_recommendations_opt_in: false,
+        push_recommendations_opt_in: false,
+        updated_at: null,
+      })),
+    ]);
   return (
     <Shell actor={actor}>
       <Title
@@ -936,7 +1057,7 @@ export async function ProfilesScreen({
                     : "Complete surname, birth date and home area"}
               </p>
               <details>
-                <summary>Edit profile</summary>
+                <summary>{locale === "ar" ? "تعديل الملف" : "Edit profile"}</summary>
                 <ChildEditor key={JSON.stringify(child)} child={child} locale={locale} />
               </details>
             </article>
@@ -944,6 +1065,10 @@ export async function ProfilesScreen({
         </div>
         <Pager data={data} query={query} base="/parent/profile" />
       </section>
+      <details className="panel profile-editor">
+        <summary>{locale === "ar" ? "تفضيلات الاقتراحات" : "Activity preferences"}</summary>
+        <PreferencesPanel initial={preferences} locale={locale} />
+      </details>
       <details className="panel profile-editor">
         <summary>{locale === "ar" ? "تفاصيل الحساب" : "Account details"}</summary>
         <p>{actor.email}</p>
@@ -1094,11 +1219,11 @@ export async function ProgramsScreen({
 }) {
   const role = admin ? "admin" : "partner",
     path = `/${role}/programs`,
-    { actor, token } = await requireIdentity(
-      path,
-      admin ? "superadmin" : "partner",
-    ),
-    query = await pageQuery(searchParams);
+    [{ actor, token }, { locale }, query] = await Promise.all([
+      requireIdentity(path, admin ? "superadmin" : "partner"),
+      serverDictionary(),
+      pageQuery(searchParams),
+    ]);
   const [data, providers] = await Promise.all([
     backend<Page<Activity>>(
       `/managed-activities?${new URLSearchParams(query)}`,
@@ -1115,16 +1240,19 @@ export async function ProgramsScreen({
             ? "Create activities and review drafts for publication."
             : "Submit listings for platform review and request corrections."
         }
+        action={
+          <a className="btn" href="#create-activity">
+            Create activity
+          </a>
+        }
       />
-      <details className="panel">
-        <summary>Create an activity</summary>
-        <div className="section-gap">
-          <ActivityForm providers={providers} admin={admin} />
-        </div>
-      </details>
+      <section id="create-activity" className="panel stack">
+        <h2>Create an activity</h2>
+        <ActivityForm providers={providers} admin={admin} locale={locale} />
+      </section>
       <div className="card-grid section-gap">
         {data.items.map((activity) => (
-          <article className="record-card" key={activity.id}>
+          <article className="record-card" key={activity.id} id={`listing-${activity.id}`}>
             <div className="section-heading">
               <h3>{activity.title}</h3>
               <span className="badge aqua">

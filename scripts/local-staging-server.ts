@@ -192,7 +192,7 @@ async function main() {
     return json(404, { message: "Not handled in stub" });
   });
 
-  authServer.listen(0, "127.0.0.1");
+  authServer.listen(Number(process.env.LOCAL_AUTH_PORT ?? 0), "127.0.0.1");
   await once(authServer, "listening");
   const authPort = (authServer.address() as { port: number }).port;
   const authOrigin = `http://127.0.0.1:${authPort}`;

@@ -8,18 +8,29 @@ import type {
   Activity,
   Booking,
   BookingAssignment,
+  Branch,
   Child,
   Page,
   Provider,
   Session,
   Identity,
 } from "@/lib/types";
+import {
+  ACTIVITY_CATEGORIES,
+  EMPTY_ACTIVITY_VALUES,
+  activityFormCopy,
+  classifyActivitySubmitError,
+  formatDubaiInputPreview,
+  validateActivityDraft,
+  type ActivityFieldKey,
+  type ActivityFormValues,
+} from "@/lib/activity-form";
 import { bookingControls } from "@/lib/permissions";
 import { StepUpNotice } from "./step-up-notice";
 import { money, dateTime } from "@/lib/types";
 import type { Locale } from "@/lib/i18n";
 import type { ParentCopy } from "@/lib/parent-copy";
-import { clearBookingIntent, readBookingIntent, saveBookingIntent } from "@/lib/booking-intent";
+import { clearBookingIntent, lastGuestBookingKey, readBookingIntent, saveBookingIntent } from "@/lib/booking-intent";
 export function MutationForm<Result = unknown>({
   children,
   submit,
@@ -28,6 +39,7 @@ export function MutationForm<Result = unknown>({
   label = "Save",
   className = "form-stack",
   disabled = false,
+  submitDisabled = false,
   intent,
   pendingLabel = "Saving…",
   successMessage = "Saved successfully.",
@@ -39,6 +51,7 @@ export function MutationForm<Result = unknown>({
   label?: string;
   className?: string;
   disabled?: boolean;
+  submitDisabled?: boolean;
   intent?: unknown;
   pendingLabel?: string;
   successMessage?: string;
@@ -51,7 +64,7 @@ export function MutationForm<Result = unknown>({
   const sending = useRef(false);
   async function handle(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if(sending.current || disabled) return;
+    if(sending.current || disabled || submitDisabled) return;
     sending.current = true;
     const form = event.currentTarget,
       data = new FormData(form),
@@ -91,7 +104,7 @@ export function MutationForm<Result = unknown>({
           {successMessage}
         </p>
       )}
-      <button className="btn" disabled={pending || disabled}>
+      <button className="btn" disabled={pending || disabled || submitDisabled}>
         {pending ? pendingLabel : label}
       </button>
     </form>
@@ -234,6 +247,7 @@ export function BookingRequest({
   const [sessionPage, setSessionPage] = useState(sessionsPage),
     [sessionId, setSessionId] = useState("");
   const [childCount, setChildCount] = useState(1);
+  const [guestBookingId, setGuestBookingId] = useState("");
   const [restoredChildCount, setRestoredChildCount] = useState<number | null>(null);
   const sessions = sessionPage.items;
   useEffect(() => {
@@ -282,54 +296,104 @@ export function BookingRequest({
   if (!signedIn)
     return (
       <aside id="booking-panel" className="panel booking-form">
-        <h2>{copy.signInIntroTitle}</h2>
-        <p className="record-meta">
-          {copy.from} {money(activity.price_fils, locale)} {copy.perChild}
-        </p>
-        <p className="record-meta">{copy.signInIntro}</p>
-        <label>{copy.chooseSession}
-          <select value={sessionId} onChange={(event) => {
-            setSessionId(event.target.value);
-            remember(event.target.value, sessionPage.page, childCount);
-          }}>
-            <option value="">{copy.selectDate}</option>
-            {sessions.map((session) => <option key={session.id} value={session.id}
-              disabled={session.capacity - session.allocated < 1}>
-              {dateTime(session.starts_at, locale)}
-            </option>)}
-          </select>
-        </label>
-        {(sessionPage.pages > 1 || sessionPage.page > 1) && <div className="card-actions">
-          <button type="button" className="btn outline small" disabled={loading || sessionPage.page <= 1}
-            onClick={() => void loadSessions(sessionPage.page - 1)}>{copy.previousSessions}</button>
-          <button type="button" className="btn outline small" disabled={loading || sessionPage.page >= sessionPage.pages}
-            onClick={() => void loadSessions(sessionPage.page + 1)}>{copy.moreSessions}</button>
-        </div>}
+        <h2>{locale === "ar" ? "اطلب الحجز كضيف" : "Request to book as a guest"}</h2>
+        {guestBookingId ? (
+          <div className="form-stack" role="status">
+            <p>{locale === "ar" ? "استلمنا طلبك. سيتحقق المزوّد من التوفر." : "Request received. The provider will check availability."}</p>
+            <p>{locale === "ar" ? "رقم الحجز" : "Booking ID"} <strong><bdi>{guestBookingId}</bdi></strong></p>
+            <p>{locale === "ar" ? "احتفظ برقم الحجز والبريد الإلكتروني لتتبع طلبك." : "Keep this booking ID and use it with your email to track your request."}</p>
+            <Link className="btn" href="/track-booking">{locale === "ar" ? "تتبّع الحجز" : "Track booking"}</Link>
+          </div>
+        ) : <>
+          <p className="record-meta">
+            {copy.from} {money(activity.price_fils, locale)} {copy.perChild}
+          </p>
+          {!sessions.length && <p className="notice">{copy.noSessions}</p>}
+          <MutationForm<{ id: string }>
+            label={locale === "ar" ? "إرسال طلب الحجز كضيف" : "Send guest booking request"}
+            pendingLabel={locale === "ar" ? "جارٍ إرسال الطلب…" : "Sending request…"}
+            intent={{ activityId: activity.id, version: activity.version, sessionId, childCount }}
+            disabled={loading}
+            submitDisabled={!sessionId}
+            onSuccess={({ id }) => {
+              setGuestBookingId(id);
+              try {
+                localStorage.setItem(lastGuestBookingKey, id);
+                clearBookingIntent(localStorage, activity.id);
+              } catch { /* The receipt still displays the ID. */ }
+            }}
+            submit={(data, key) => request("/guest-bookings", "POST", {
+              activityId: activity.id,
+              activityVersion: activity.version,
+              sessionId,
+              contactName: data.get("contactName"),
+              contactEmail: data.get("contactEmail"),
+              participants: Array.from({ length: childCount }, (_, index) => ({
+                firstName: data.get(`name-${index}`),
+                birthDate: data.get(`birth-${index}`),
+              })),
+              policyAccepted: data.get("policyAccepted") === "on",
+            }, key)}
+          >
+            <label>{copy.chooseSession}
+              <select value={sessionId} required onChange={(event) => {
+                setSessionId(event.target.value);
+                remember(event.target.value, sessionPage.page, childCount);
+              }}>
+                <option value="">{copy.selectDate}</option>
+                {sessions.map((session) => <option key={session.id} value={session.id}
+                  disabled={session.capacity - session.allocated < 1}>
+                  {dateTime(session.starts_at, locale)}
+                </option>)}
+              </select>
+            </label>
+            {(sessionPage.pages > 1 || sessionPage.page > 1) && <div className="card-actions">
+              <button type="button" className="btn outline small" disabled={loading || sessionPage.page <= 1}
+                onClick={() => void loadSessions(sessionPage.page - 1)}>{copy.previousSessions}</button>
+              <button type="button" className="btn outline small" disabled={loading || sessionPage.page >= sessionPage.pages}
+                onClick={() => void loadSessions(sessionPage.page + 1)}>{copy.moreSessions}</button>
+            </div>}
 
-        <label>{copy.childCount}
-          <input type="number" min={1} max={10} value={childCount}
-            onChange={(event) => {
-              const count = Number(event.target.value);
-              if (!Number.isInteger(count) || count < 1 || count > 10) return;
-              setChildCount(count);
-              remember(sessionId, sessionPage.page, count);
-            }} />
-        </label>
-        <p className="fine-print">{copy.draftNote}</p>
-        <p className="fine-print">
-          {locale === "ar"
-            ? "لن نطلب أسماء الأطفال أو تواريخ ميلادهم حتى تسجّل الدخول. اختيار الموعد والعدد فقط محفوظ على هذا الجهاز لمدة تصل إلى سبعة أيام."
-            : "We will not ask for children’s names or dates of birth until you sign in. Only this session and participant count are kept on this device for up to seven days."}
-        </p>
-        {error && <p className="notice error" role="alert">{error}</p>}
-        <div className="card-actions">
-          <Link className="btn" href={`/login?next=/activities/${activity.id}`}>
-            {locale === "ar" ? "حفظ الاختيار وتسجيل الدخول" : "Save selection & sign in"}
-          </Link>
-          <Link className="btn outline" href={`/signup?next=/activities/${activity.id}`}>
-            {locale === "ar" ? "إنشاء حساب ولي أمر" : "Create parent account"}
-          </Link>
-        </div>
+            <label>{copy.childCount}
+              <input type="number" min={1} max={10} value={childCount}
+                onChange={(event) => {
+                  const count = Number(event.target.value);
+                  if (!Number.isInteger(count) || count < 1 || count > 10) return;
+                  setChildCount(count);
+                  remember(sessionId, sessionPage.page, count);
+                }} />
+            </label>
+            <label>{locale === "ar" ? "اسم جهة الاتصال" : "Contact name"}
+              <input name="contactName" autoComplete="name" required minLength={2} maxLength={120} />
+            </label>
+            <label>{locale === "ar" ? "البريد الإلكتروني للتواصل" : "Contact email"}
+              <input name="contactEmail" autoComplete="email" type="email" required maxLength={254} dir="ltr" />
+            </label>
+            {Array.from({ length: childCount }, (_, index) => (
+              <fieldset key={index} className="form-fields">
+                <legend>{locale === "ar" ? `الطفل ${index + 1}` : `Child ${index + 1}`}</legend>
+                <label>{locale === "ar" ? "الاسم الأول" : "First name"}
+                  <input name={`name-${index}`} required maxLength={200} />
+                </label>
+                <label>{locale === "ar" ? "تاريخ الميلاد" : "Date of birth"}
+                  <input name={`birth-${index}`} type="date" required />
+                </label>
+              </fieldset>
+            ))}
+            <p className="fine-print">{locale === "ar" ? "نستخدم تاريخ الميلاد للتحقق من ملاءمة العمر." : "We use dates of birth to check age eligibility."}</p>
+            <p><strong>{money(activity.price_fils * childCount, locale)}</strong> · {locale === "ar" ? "الإجمالي" : "Total"}</p>
+            <label className="check-row"><input name="policyAccepted" type="checkbox" required /><span>{copy.acceptPolicy}</span></label>
+            {error && <p className="notice error" role="alert">{error}</p>}
+          </MutationForm>
+          <div className="card-actions">
+            <Link href={`/login?next=/activities/${activity.id}`}>
+              {locale === "ar" ? "تسجيل الدخول لاستخدام ملفات الأطفال المحفوظة" : "Sign in to use saved child profiles"}
+            </Link>
+            <Link href="/track-booking">
+              {locale === "ar" ? "تتبّع حجز سابق" : "Track an existing booking"}
+            </Link>
+          </div>
+        </>}
       </aside>
     );
   async function childPage(page: number) {
@@ -512,6 +576,22 @@ export function BookingRequest({
             <span>{copy.estimatedTotal}</span>
             <strong>{money(activity.price_fils * selected.length, locale)}</strong>
             <small>{selected.length} × {money(activity.price_fils, locale)} {copy.perChild}</small>
+            {sessionId && (
+              <small>
+                {dateTime(
+                  sessions.find((s) => s.id === sessionId)?.starts_at ?? sessions[0]?.starts_at ?? "",
+                  locale,
+                )}
+              </small>
+            )}
+            {selected.length > 0 && (
+              <small>
+                {children.items
+                  .filter((c) => selected.includes(c.id))
+                  .map((c) => c.first_name)
+                  .join(", ")}
+              </small>
+            )}
           </div>
           <p className="fine-print">
             {copy.noReservation}
@@ -984,180 +1064,665 @@ export function CorrectionForm({ activity }: { activity: Activity }) {
 export function ActivityForm({
   providers,
   admin = false,
+  locale = "en",
 }: {
   providers: Page<Provider>;
   admin?: boolean;
+  locale?: Locale;
 }) {
+  const router = useRouter();
+  const copy = activityFormCopy[locale];
   const [page, setPage] = useState(providers),
-    [error, setError] = useState(""),
-    [selected, setSelected] = useState(""),
-    [loading,setLoading] = useState(false);
+    [orgError, setOrgError] = useState(""),
+    [loadingOrgs, setLoadingOrgs] = useState(false),
+    [branches, setBranches] = useState<Branch[]>([]),
+    [branchLoading, setBranchLoading] = useState(false),
+    [branchError, setBranchError] = useState(""),
+    [values, setValues] = useState<ActivityFormValues>(EMPTY_ACTIVITY_VALUES),
+    [fieldErrors, setFieldErrors] = useState<Partial<Record<ActivityFieldKey, string>>>({}),
+    [submitError, setSubmitError] = useState<{
+      kind: "validation" | "auth" | "access" | "conflict" | "service";
+      message: string;
+      retryable: boolean;
+    } | null>(null),
+    [reviewing, setReviewing] = useState(false),
+    [pending, setPending] = useState(false),
+    [created, setCreated] = useState<{ id: string; published: boolean } | null>(null);
   const sequence = useRef(0);
-  async function load(pageNumber: number) {
+  const branchSeq = useRef(0);
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const retryRef = useRef<{ fingerprint: string; key: string } | null>(null);
+  const sending = useRef(false);
+
+  const focusSummary = useCallback(() => {
+    requestAnimationFrame(() => summaryRef.current?.focus());
+  }, []);
+
+  async function loadProviders(pageNumber: number) {
     const ticket = ++sequence.current;
-    setLoading(true);
+    setLoadingOrgs(true);
     try {
       const next = await request<Page<Provider>>(
-          `/providers?status=approved&page=${pageNumber}&pageSize=20`,
-        );
-      if(ticket !== sequence.current) return;
+        `/providers?status=approved&page=${pageNumber}&pageSize=20`,
+      );
+      if (ticket !== sequence.current) return;
       setPage(next);
-      setSelected("");
-      setError("");
+      setValues((v) => ({ ...v, providerId: "", branchId: "" }));
+      setBranches([]);
+      setOrgError("");
     } catch (e) {
-      if(ticket === sequence.current) setError(errorMessage(e));
-    } finally { if(ticket === sequence.current) setLoading(false); }
+      if (ticket === sequence.current) setOrgError(errorMessage(e));
+    } finally {
+      if (ticket === sequence.current) setLoadingOrgs(false);
+    }
   }
-  return (
-    <MutationForm
-      label={admin ? "Create activity" : "Submit activity for review"}
-      reset
-      disabled={loading}
-      onSuccess={() => setSelected("")}
-      submit={(data) =>
-        request("/activities", "POST", {
-          providerId: selected,
-          title: data.get("title"),
-          description: data.get("description"),
-          category: data.get("category"),
-          area: data.get("area"),
-          minAge: Number(data.get("minAge")),
-          maxAge: Number(data.get("maxAge")),
-          priceFils: Math.round(Number(data.get("price")) * 100),
-          policy: data.get("policy"),
-          published: admin && data.get("published") === "on",
-          startsAt: new Date(
-            String(data.get("startsAt")) + "+04:00",
-          ).toISOString(),
-          cutoffAt: new Date(
-            String(data.get("cutoffAt")) + "+04:00",
-          ).toISOString(),
-          capacity: Number(data.get("capacity")),
-        })
+
+  async function selectProvider(providerId: string) {
+    setValues((v) => ({ ...v, providerId, branchId: "" }));
+    setFieldErrors((f) => ({ ...f, providerId: undefined, branchId: undefined }));
+    setBranches([]);
+    setBranchError("");
+    if (!providerId) return;
+    const ticket = ++branchSeq.current;
+    setBranchLoading(true);
+    try {
+      const res = await request<Page<Branch>>(
+        `/providers/${providerId}/branches?eligible=listing&pageSize=50`,
+      );
+      if (ticket !== branchSeq.current) return;
+      setBranches(res.items);
+      if (res.items.length === 1) {
+        setValues((v) => ({ ...v, providerId, branchId: res.items[0].id }));
+      } else if (res.items.length === 0) {
+        setBranchError(copy.branchNone);
       }
-    >
-      <div className="form-grid">
-        <label className="wide">
-          Provider organization
-          <select
-            name="providerId"
-            required
-            value={selected}
-            onChange={(e) => setSelected(e.target.value)}
+    } catch (e) {
+      if (ticket === branchSeq.current) setBranchError(errorMessage(e));
+    } finally {
+      if (ticket === branchSeq.current) setBranchLoading(false);
+    }
+  }
+
+  function updateField<K extends keyof ActivityFormValues>(key: K, value: ActivityFormValues[K]) {
+    setValues((v) => ({ ...v, [key]: value }));
+    if (key !== "published") {
+      const fieldKey: ActivityFieldKey = key;
+      setFieldErrors((f) => (f[fieldKey] ? { ...f, [fieldKey]: undefined } : f));
+    }
+    setSubmitError(null);
+  }
+
+  function handleReview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const check = validateActivityDraft(values, {
+      locale,
+      requireBranch: branches.length > 0,
+      admin,
+    });
+    if (!check.ok) {
+      setFieldErrors(check.fieldErrors);
+      setSubmitError(null);
+      focusSummary();
+      return;
+    }
+    if (values.providerId && !branchLoading && branches.length === 0 && branchError) {
+      setFieldErrors({ branchId: branchError });
+      focusSummary();
+      return;
+    }
+    setFieldErrors({});
+    setSubmitError(null);
+    setReviewing(true);
+  }
+
+  async function submitListing() {
+    if (sending.current) return;
+    const check = validateActivityDraft(values, {
+      locale,
+      requireBranch: branches.length > 0,
+      admin,
+    });
+    if (!check.ok) {
+      setReviewing(false);
+      setFieldErrors(check.fieldErrors);
+      focusSummary();
+      return;
+    }
+    sending.current = true;
+    const fingerprint = JSON.stringify(check.payload);
+    if (retryRef.current?.fingerprint !== fingerprint) {
+      retryRef.current = { fingerprint, key: crypto.randomUUID() };
+    }
+    setPending(true);
+    setSubmitError(null);
+    try {
+      const res = await request<{ id: string; sessionId: string }>(
+        "/activities",
+        "POST",
+        check.payload,
+        retryRef.current.key,
+      );
+      retryRef.current = null;
+      setCreated({ id: res.id, published: check.payload.published });
+      setReviewing(false);
+      setValues(EMPTY_ACTIVITY_VALUES);
+      setBranches([]);
+      setFieldErrors({});
+      router.refresh();
+    } catch (e) {
+      const classified = classifyActivitySubmitError(e, locale);
+      if (e instanceof RequestError && e.status < 500 && ![408, 429].includes(e.status)) {
+        retryRef.current = null;
+      }
+      if (Object.keys(classified.fieldErrors).length > 0) {
+        setFieldErrors((prev) => ({ ...prev, ...classified.fieldErrors }));
+        setReviewing(false);
+      }
+      setSubmitError({
+        kind: classified.kind,
+        message: classified.message,
+        retryable: classified.retryable,
+      });
+      focusSummary();
+    } finally {
+      sending.current = false;
+      setPending(false);
+    }
+  }
+
+  const errorEntries = Object.entries(fieldErrors).filter(([, msg]) => Boolean(msg)) as [
+    ActivityFieldKey,
+    string,
+  ][];
+  const selectedProvider = page.items.find((p) => p.id === values.providerId);
+  const selectedBranch = branches.find((b) => b.id === values.branchId);
+  const priceNum = Number(values.price);
+  const priceFilsPreview = Number.isFinite(priceNum) ? Math.round(priceNum * 100) : 0;
+
+  if (created) {
+    return (
+      <div className="stack" role="status" aria-live="polite">
+        <p className="notice success">
+          {created.published
+            ? copy.successAdminPublished
+            : admin
+              ? copy.successAdminDraft
+              : copy.successPartner}
+        </p>
+        <div className="card-actions">
+          <a className="btn" href={`#listing-${created.id}`}>
+            {copy.viewListing}
+          </a>
+          <button
+            type="button"
+            className="btn outline"
+            onClick={() => setCreated(null)}
           >
-            <option value="">Choose an approved provider</option>
-            {page.items.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-          </select>
-        </label>
-        {page.pages > 1 && (
-          <div className="card-actions wide">
-            {page.page > 1 && (
-              <button
-                type="button"
-                className="btn outline small"
-                onClick={() => load(page.page - 1)}
-              >
-                Previous organizations
-              </button>
-            )}
-            {page.page < page.pages && (
-              <button
-                type="button"
-                className="btn outline small"
-                onClick={() => load(page.page + 1)}
-              >
-                More organizations
-              </button>
-            )}
-            <span className="list-count">
-              Page {page.page} of {page.pages}
-            </span>
-          </div>
-        )}
-        {error && (
-          <p className="notice error wide" role="alert">
-            {error}
-          </p>
-        )}
-        <label className="wide">
-          Activity title
-          <input name="title" required maxLength={200} />
-        </label>
-        <label className="wide">
-          Description
-          <textarea
-            name="description"
-            minLength={10}
-            maxLength={8000}
-            required
-          />
-        </label>
-        <label>
-          Category
-          <select name="category">
-            {[
-              "Indoor play",
-              "Outdoors",
-              "Sports",
-              "Arts",
-              "Music",
-              "Learning",
-            ].map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Area
-          <input name="area" required maxLength={200} />
-        </label>
-        <label>
-          Minimum age
-          <input name="minAge" type="number" min={0} max={18} required />
-        </label>
-        <label>
-          Maximum age
-          <input name="maxAge" type="number" min={0} max={18} required />
-        </label>
-        <label>
-          Price per child (AED)
-          <input
-            name="price"
-            type="number"
-            step="0.01"
-            min="0.01"
-            max={100000}
-            required
-          />
-        </label>
-        <label>
-          Places available
-          <input name="capacity" type="number" min={1} max={10000} required />
-        </label>
-        <label>
-          Session starts (Dubai time)
-          <input name="startsAt" type="datetime-local" required />
-        </label>
-        <label>
-          Request cutoff (Dubai time)
-          <input name="cutoffAt" type="datetime-local" required />
-        </label>
-        <label className="wide">
-          Cancellation policy
-          <textarea name="policy" minLength={10} maxLength={8000} required />
-        </label>
-        {admin && (
-          <label className="check-row wide">
-            <input type="checkbox" name="published" />
-            <span>Publish immediately</span>
-          </label>
-        )}
+            {copy.createAnother}
+          </button>
+        </div>
       </div>
-    </MutationForm>
+    );
+  }
+
+  return (
+    <div className="stack" dir={locale === "ar" ? "rtl" : "ltr"}>
+      {(errorEntries.length > 0 || submitError) && (
+        <div
+          ref={summaryRef}
+          className="notice error stack"
+          role="alert"
+          tabIndex={-1}
+        >
+          {submitError && <p>{submitError.message}</p>}
+          {errorEntries.length > 0 && (
+            <>
+              <strong>{copy.summaryTitle}</strong>
+              <ul>
+                {errorEntries.map(([field, msg]) => (
+                  <li key={field}>
+                    <a href={`#activity-field-${field}`}>{msg}</a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {submitError?.kind === "auth" && (
+            <div>
+              <Link className="btn small" href="/login?next=/partner/programs">
+                Sign in
+              </Link>
+            </div>
+          )}
+          {submitError?.retryable && (
+            <div>
+              <button
+                type="button"
+                className="btn small"
+                disabled={pending}
+                onClick={submitListing}
+              >
+                {pending ? copy.submitting : copy.retryButton}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {reviewing ? (
+        <div className="panel stack" aria-busy={pending}>
+          <h3>{copy.reviewHeading}</h3>
+          <p className="record-meta">{copy.reviewNote}</p>
+          <dl className="stack">
+            <div>
+              <dt>{copy.providerLabel}</dt>
+              <dd>
+                {selectedProvider?.name ?? values.providerId}
+                {selectedBranch ? ` · ${selectedBranch.name}` : ""}
+              </dd>
+            </div>
+            <div>
+              <dt>{copy.titleLabel}</dt>
+              <dd>{values.title.trim()}</dd>
+            </div>
+            <div>
+              <dt>{copy.categoryLabel} / {copy.areaLabel}</dt>
+              <dd>
+                {values.category} · {values.area.trim()}
+              </dd>
+            </div>
+            <div>
+              <dt>{copy.minAgeLabel} – {copy.maxAgeLabel}</dt>
+              <dd>
+                {values.minAge}–{values.maxAge}
+              </dd>
+            </div>
+            <div>
+              <dt>{copy.priceLabel} / {copy.capacityLabel}</dt>
+              <dd>
+                {money(priceFilsPreview)} · {values.capacity}
+              </dd>
+            </div>
+            <div>
+              <dt>{copy.startsAtLabel}</dt>
+              <dd>{formatDubaiInputPreview(values.startsAt, locale)}</dd>
+            </div>
+            <div>
+              <dt>{copy.cutoffAtLabel}</dt>
+              <dd>{formatDubaiInputPreview(values.cutoffAt, locale)}</dd>
+            </div>
+            <div>
+              <dt>{copy.policyLabel}</dt>
+              <dd>{values.policy.trim()}</dd>
+            </div>
+          </dl>
+          <div className="card-actions">
+            <button
+              type="button"
+              className="btn"
+              disabled={pending}
+              onClick={submitListing}
+            >
+              {pending ? copy.submitting : admin ? copy.submitAdmin : copy.submitReview}
+            </button>
+            <button
+              type="button"
+              className="btn outline"
+              disabled={pending}
+              onClick={() => setReviewing(false)}
+            >
+              {copy.editButton}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <form className="form-stack" onSubmit={handleReview} noValidate aria-busy={pending || loadingOrgs}>
+          <fieldset className="form-fields stack" disabled={pending || loadingOrgs}>
+            <legend>{copy.sectionDetails}</legend>
+            <div className="form-grid">
+              <label className="wide" htmlFor="activity-field-providerId">
+                {copy.providerLabel}
+                <select
+                  id="activity-field-providerId"
+                  name="providerId"
+                  required
+                  value={values.providerId}
+                  aria-invalid={Boolean(fieldErrors.providerId)}
+                  aria-describedby={fieldErrors.providerId ? "activity-err-providerId" : undefined}
+                  onChange={(e) => void selectProvider(e.target.value)}
+                >
+                  <option value="">{copy.providerPlaceholder}</option>
+                  {page.items.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+                {fieldErrors.providerId && (
+                  <span id="activity-err-providerId" className="notice error">
+                    {fieldErrors.providerId}
+                  </span>
+                )}
+              </label>
+
+              {page.pages > 1 && (
+                <div className="card-actions wide">
+                  {page.page > 1 && (
+                    <button
+                      type="button"
+                      className="btn outline small"
+                      onClick={() => void loadProviders(page.page - 1)}
+                    >
+                      {copy.prevOrgs}
+                    </button>
+                  )}
+                  {page.page < page.pages && (
+                    <button
+                      type="button"
+                      className="btn outline small"
+                      onClick={() => void loadProviders(page.page + 1)}
+                    >
+                      {copy.moreOrgs}
+                    </button>
+                  )}
+                  <span className="list-count">{copy.pageOf(page.page, page.pages)}</span>
+                </div>
+              )}
+
+              {orgError && (
+                <p className="notice error wide" role="alert">
+                  {orgError}
+                </p>
+              )}
+
+              {values.providerId && (branchLoading || branches.length > 0 || branchError) && (
+                <label className="wide" htmlFor="activity-field-branchId">
+                  {copy.branchLabel}
+                  {branchLoading ? (
+                    <p className="record-meta">{copy.branchLoading}</p>
+                  ) : branches.length > 0 ? (
+                    <select
+                      id="activity-field-branchId"
+                      name="branchId"
+                      required
+                      value={values.branchId}
+                      aria-invalid={Boolean(fieldErrors.branchId)}
+                      aria-describedby={fieldErrors.branchId ? "activity-err-branchId" : undefined}
+                      onChange={(e) => updateField("branchId", e.target.value)}
+                    >
+                      {branches.length > 1 && (
+                        <option value="">{copy.branchPlaceholder}</option>
+                      )}
+                      {branches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <p className="notice error">{branchError}</p>
+                  )}
+                  {fieldErrors.branchId && (
+                    <span id="activity-err-branchId" className="notice error">
+                      {fieldErrors.branchId}
+                    </span>
+                  )}
+                </label>
+              )}
+
+              <label className="wide" htmlFor="activity-field-title">
+                {copy.titleLabel}
+                <input
+                  id="activity-field-title"
+                  name="title"
+                  required
+                  maxLength={200}
+                  placeholder={copy.titleExample}
+                  value={values.title}
+                  aria-invalid={Boolean(fieldErrors.title)}
+                  aria-describedby={fieldErrors.title ? "activity-err-title" : undefined}
+                  onChange={(e) => updateField("title", e.target.value)}
+                />
+                {fieldErrors.title && (
+                  <span id="activity-err-title" className="notice error">
+                    {fieldErrors.title}
+                  </span>
+                )}
+              </label>
+
+              <label className="wide" htmlFor="activity-field-description">
+                {copy.descriptionLabel}
+                <span className="record-meta">{copy.descriptionHint}</span>
+                <textarea
+                  id="activity-field-description"
+                  name="description"
+                  minLength={10}
+                  maxLength={8000}
+                  required
+                  value={values.description}
+                  aria-invalid={Boolean(fieldErrors.description)}
+                  aria-describedby={fieldErrors.description ? "activity-err-description" : undefined}
+                  onChange={(e) => updateField("description", e.target.value)}
+                />
+                {fieldErrors.description && (
+                  <span id="activity-err-description" className="notice error">
+                    {fieldErrors.description}
+                  </span>
+                )}
+              </label>
+
+              <label htmlFor="activity-field-category">
+                {copy.categoryLabel}
+                <select
+                  id="activity-field-category"
+                  name="category"
+                  value={values.category}
+                  aria-invalid={Boolean(fieldErrors.category)}
+                  onChange={(e) => updateField("category", e.target.value)}
+                >
+                  {ACTIVITY_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label htmlFor="activity-field-area">
+                {copy.areaLabel}
+                <input
+                  id="activity-field-area"
+                  name="area"
+                  required
+                  maxLength={200}
+                  placeholder={copy.areaExample}
+                  value={values.area}
+                  aria-invalid={Boolean(fieldErrors.area)}
+                  aria-describedby={fieldErrors.area ? "activity-err-area" : undefined}
+                  onChange={(e) => updateField("area", e.target.value)}
+                />
+                {fieldErrors.area && (
+                  <span id="activity-err-area" className="notice error">
+                    {fieldErrors.area}
+                  </span>
+                )}
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset className="form-fields stack" disabled={pending || loadingOrgs}>
+            <legend>{copy.sectionSchedule}</legend>
+            <div className="form-grid">
+              <label htmlFor="activity-field-minAge">
+                {copy.minAgeLabel}
+                <input
+                  id="activity-field-minAge"
+                  name="minAge"
+                  type="number"
+                  min={0}
+                  max={18}
+                  required
+                  value={values.minAge}
+                  aria-invalid={Boolean(fieldErrors.minAge)}
+                  aria-describedby={fieldErrors.minAge ? "activity-err-minAge" : undefined}
+                  onChange={(e) => updateField("minAge", e.target.value)}
+                />
+                {fieldErrors.minAge && (
+                  <span id="activity-err-minAge" className="notice error">
+                    {fieldErrors.minAge}
+                  </span>
+                )}
+              </label>
+
+              <label htmlFor="activity-field-maxAge">
+                {copy.maxAgeLabel}
+                <input
+                  id="activity-field-maxAge"
+                  name="maxAge"
+                  type="number"
+                  min={0}
+                  max={18}
+                  required
+                  value={values.maxAge}
+                  aria-invalid={Boolean(fieldErrors.maxAge)}
+                  aria-describedby={fieldErrors.maxAge ? "activity-err-maxAge" : undefined}
+                  onChange={(e) => updateField("maxAge", e.target.value)}
+                />
+                {fieldErrors.maxAge && (
+                  <span id="activity-err-maxAge" className="notice error">
+                    {fieldErrors.maxAge}
+                  </span>
+                )}
+              </label>
+
+              <label htmlFor="activity-field-price">
+                {copy.priceLabel}
+                <input
+                  id="activity-field-price"
+                  name="price"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  max={100000}
+                  required
+                  value={values.price}
+                  aria-invalid={Boolean(fieldErrors.price)}
+                  aria-describedby={fieldErrors.price ? "activity-err-price" : undefined}
+                  onChange={(e) => updateField("price", e.target.value)}
+                />
+                {fieldErrors.price && (
+                  <span id="activity-err-price" className="notice error">
+                    {fieldErrors.price}
+                  </span>
+                )}
+              </label>
+
+              <label htmlFor="activity-field-capacity">
+                {copy.capacityLabel}
+                <input
+                  id="activity-field-capacity"
+                  name="capacity"
+                  type="number"
+                  min={1}
+                  max={10000}
+                  required
+                  value={values.capacity}
+                  aria-invalid={Boolean(fieldErrors.capacity)}
+                  aria-describedby={fieldErrors.capacity ? "activity-err-capacity" : undefined}
+                  onChange={(e) => updateField("capacity", e.target.value)}
+                />
+                {fieldErrors.capacity && (
+                  <span id="activity-err-capacity" className="notice error">
+                    {fieldErrors.capacity}
+                  </span>
+                )}
+              </label>
+
+              <label htmlFor="activity-field-startsAt">
+                {copy.startsAtLabel}
+                <input
+                  id="activity-field-startsAt"
+                  name="startsAt"
+                  type="datetime-local"
+                  required
+                  value={values.startsAt}
+                  aria-invalid={Boolean(fieldErrors.startsAt)}
+                  aria-describedby={fieldErrors.startsAt ? "activity-err-startsAt" : undefined}
+                  onChange={(e) => updateField("startsAt", e.target.value)}
+                />
+                {fieldErrors.startsAt && (
+                  <span id="activity-err-startsAt" className="notice error">
+                    {fieldErrors.startsAt}
+                  </span>
+                )}
+              </label>
+
+              <label htmlFor="activity-field-cutoffAt">
+                {copy.cutoffAtLabel}
+                <span className="record-meta">{copy.cutoffHint}</span>
+                <input
+                  id="activity-field-cutoffAt"
+                  name="cutoffAt"
+                  type="datetime-local"
+                  required
+                  value={values.cutoffAt}
+                  aria-invalid={Boolean(fieldErrors.cutoffAt)}
+                  aria-describedby={fieldErrors.cutoffAt ? "activity-err-cutoffAt" : undefined}
+                  onChange={(e) => updateField("cutoffAt", e.target.value)}
+                />
+                {fieldErrors.cutoffAt && (
+                  <span id="activity-err-cutoffAt" className="notice error">
+                    {fieldErrors.cutoffAt}
+                  </span>
+                )}
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset className="form-fields stack" disabled={pending || loadingOrgs}>
+            <legend>{copy.sectionPolicy}</legend>
+            <div className="form-grid">
+              <label className="wide" htmlFor="activity-field-policy">
+                {copy.policyLabel}
+                <span className="record-meta">{copy.policyHint}</span>
+                <textarea
+                  id="activity-field-policy"
+                  name="policy"
+                  minLength={10}
+                  maxLength={8000}
+                  required
+                  value={values.policy}
+                  aria-invalid={Boolean(fieldErrors.policy)}
+                  aria-describedby={fieldErrors.policy ? "activity-err-policy" : undefined}
+                  onChange={(e) => updateField("policy", e.target.value)}
+                />
+                {fieldErrors.policy && (
+                  <span id="activity-err-policy" className="notice error">
+                    {fieldErrors.policy}
+                  </span>
+                )}
+              </label>
+
+              {admin && (
+                <label className="check-row wide">
+                  <input
+                    type="checkbox"
+                    name="published"
+                    checked={values.published}
+                    onChange={(e) => updateField("published", e.target.checked)}
+                  />
+                  <span>{copy.publishNow}</span>
+                </label>
+              )}
+            </div>
+          </fieldset>
+
+          <button className="btn" type="submit" disabled={pending || loadingOrgs}>
+            {copy.reviewButton}
+          </button>
+        </form>
+      )}
+    </div>
   );
 }
 

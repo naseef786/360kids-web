@@ -1,5 +1,10 @@
 export class RequestError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+    public fields?: Record<string, string>,
+    public code?: string,
+  ) {
     super(message);
     this.name = "RequestError";
   }
@@ -18,7 +23,18 @@ export async function fetchJson<T>(url: string, init: RequestInit = {}, timeoutM
       const message = data && typeof data === "object" && "message" in data && typeof data.message === "string"
         ? data.message.slice(0, 500)
         : `Service request failed (${response.status}). Please try again.`;
-      throw new RequestError(response.status, message);
+      const code = data && typeof data === "object" && "code" in data && typeof data.code === "string"
+        ? data.code
+        : undefined;
+      const rawFields = data && typeof data === "object" && "fields" in data && data.fields && typeof data.fields === "object"
+        ? (data.fields as Record<string, unknown>)
+        : undefined;
+      const fields = rawFields
+        ? Object.fromEntries(
+            Object.entries(rawFields).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+          )
+        : undefined;
+      throw new RequestError(response.status, message, fields, code);
     }
     if (response.status !== 204 && data === undefined)
       throw new RequestError(502, "The service returned an unexpected response. Please try again.");

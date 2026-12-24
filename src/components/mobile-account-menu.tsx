@@ -1,8 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import type { WorkspaceLink } from "./workspace-nav";
+import { usePathname } from "next/navigation";
+import {
+  resolveActiveWorkspaceHref,
+  type WorkspaceLink,
+  type WorkspaceRole,
+} from "@/lib/workspace-navigation";
 import { LanguageSwitcher } from "./language-switcher";
 import { SignOut } from "./account-controls";
 import type { Locale, ShellDictionary } from "@/lib/i18n";
@@ -11,32 +16,49 @@ export function MobileAccountMenu({
   signedIn,
   locale,
   dictionary,
-  canPartner,
-  canAdmin,
-  adminHref,
   workspaceLinks = [],
+  switchers = [],
+  role = "parent",
 }: {
   workspaceLinks?: WorkspaceLink[];
+  switchers?: WorkspaceLink[];
   signedIn: boolean;
   locale: Locale;
   dictionary: ShellDictionary;
-  canPartner: boolean;
-  canAdmin: boolean;
-  adminHref: string;
+  role?: WorkspaceRole;
 }) {
-  const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  const [openPath, setOpenPath] = useState<string | null>(null);
+  const open = openPath === pathname;
   const triggerRef = useRef<HTMLButtonElement>(null);
-
   const dialogRef = useRef<HTMLDialogElement>(null);
+
+  const close = useCallback((restoreFocus = true) => {
+    if (dialogRef.current?.open) dialogRef.current.close();
+    setOpenPath(null);
+    if (restoreFocus) {
+      requestAnimationFrame(() => triggerRef.current?.focus());
+    }
+  }, []);
+
   useEffect(() => {
-    if (open && !dialogRef.current?.open) dialogRef.current?.showModal();
+    if (open && dialogRef.current && !dialogRef.current.open) {
+      dialogRef.current.showModal();
+    } else if (!open && dialogRef.current?.open) {
+      dialogRef.current.close();
+    }
   }, [open]);
 
-  function close() {
-    dialogRef.current?.close();
-    setOpen(false);
-    triggerRef.current?.focus();
-  }
+  const activeHref = resolveActiveWorkspaceHref(pathname, workspaceLinks);
+  const securityHref = `/account/security?next=${encodeURIComponent(
+    role === "partner" ? "/partner" : role === "admin" ? "/admin" : "/parent",
+  )}`;
+  const accountLinks = workspaceLinks.filter(
+    (l) => l.href.startsWith("/account/security") || l.href.endsWith("/notifications"),
+  );
+  const primaryLinks = workspaceLinks.filter(
+    (l) => !l.href.startsWith("/account/security") && !l.href.endsWith("/notifications"),
+  );
 
   return (
     <div className="mobile-menu-wrap">
@@ -47,7 +69,7 @@ export function MobileAccountMenu({
         aria-expanded={open}
         aria-controls="mobile-account-menu"
         aria-label={locale === "ar" ? "القائمة والحساب" : "Account and menu"}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => setOpenPath((v) => (v === pathname ? null : pathname))}
       >
         <svg
           width="18"
@@ -69,16 +91,19 @@ export function MobileAccountMenu({
           ref={dialogRef}
           id="mobile-account-menu"
           aria-label={locale === "ar" ? "قائمة الحساب" : "Account menu"}
-          onCancel={close}
+          onCancel={(e) => {
+            e.preventDefault();
+            close(true);
+          }}
           className="mobile-menu-backdrop"
           onClick={(e) => {
-            if (e.target === e.currentTarget) close();
+            if (e.target === e.currentTarget) close(true);
           }}
         >
-          <div className="mobile-menu-panel">
+          <div className="mobile-menu-panel" dir={locale === "ar" ? "rtl" : "ltr"}>
             <div className="mobile-menu-head">
               <strong>{locale === "ar" ? "الحساب والإعدادات" : "Account & Settings"}</strong>
-              <button type="button" className="btn outline small" onClick={close}>
+              <button type="button" className="btn outline small" onClick={() => close(true)}>
                 {locale === "ar" ? "إغلاق" : "Close"}
               </button>
             </div>
@@ -86,49 +111,72 @@ export function MobileAccountMenu({
               <div className="mobile-menu-row">
                 <LanguageSwitcher locale={locale} label={dictionary.language} />
               </div>
+
               <nav className="mobile-menu-links" aria-label={dictionary.workspaceNavigation}>
-                {workspaceLinks.filter(link => !["/parent", "/partner", adminHref, "/account/security", "/parent/support"].includes(link.href)).map(link => (
-                  <Link key={link.href} href={link.href} onClick={close}>{link.label}</Link>
+                {primaryLinks.map((link) => (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    aria-current={activeHref === link.href ? "page" : undefined}
+                    onClick={() => close(false)}
+                  >
+                    {link.label}
+                  </Link>
                 ))}
-                {!workspaceLinks.some(link => link.href === "/parent/activities") && (
-                  <Link href="/parent/activities" onClick={close}>{dictionary.explore}</Link>
+
+                {primaryLinks.length === 0 && (
+                  <Link href="/parent/activities" onClick={() => close(false)}>
+                    {dictionary.explore}
+                  </Link>
                 )}
-                {signedIn ? (
-                  <>
-                    <Link href="/parent" onClick={() => setOpen(false)}>
-                      {dictionary.nav.overview}
+
+                {role === "parent" && (
+                  <Link href="/track-booking" aria-current={pathname === "/track-booking" ? "page" : undefined}
+                    onClick={() => close(false)}>
+                    {locale === "ar" ? "تتبّع الحجز" : "Track booking"}
+                  </Link>
+                )}
+
+                {accountLinks.length > 0 ? (
+                  accountLinks.map((link) => (
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      aria-current={activeHref === link.href ? "page" : undefined}
+                      onClick={() => close(false)}
+                    >
+                      {link.label}
                     </Link>
-                    {canPartner && (
-                      <Link href="/partner" onClick={() => setOpen(false)}>
-                        {dictionary.partner}
-                      </Link>
-                    )}
-                    {canAdmin && (
-                      <Link href={adminHref} onClick={() => setOpen(false)}>
-                        {dictionary.superadmin}
-                      </Link>
-                    )}
-                    <Link href="/account/security" onClick={() => setOpen(false)}>
+                  ))
+                ) : (
+                  signedIn && (
+                    <Link href={securityHref} onClick={() => close(false)}>
                       {locale === "ar" ? "أمان الحساب" : "Account security"}
                     </Link>
-                    <Link href="/parent/support" onClick={() => setOpen(false)}>
-                      {dictionary.nav.support}
-                    </Link>
-                  </>
-                ) : (
+                  )
+                )}
+
+                {switchers.map((link) => (
+                  <Link key={link.href} href={link.href} onClick={() => close(false)}>
+                    {link.label}
+                  </Link>
+                ))}
+
+                {!signedIn && (
                   <>
-                    <Link href="/login" onClick={() => setOpen(false)}>
+                    <Link href="/login" onClick={() => close(false)}>
                       {dictionary.signIn}
                     </Link>
-                    <Link href="/signup" onClick={() => setOpen(false)}>
+                    <Link href="/signup" onClick={() => close(false)}>
                       {locale === "ar" ? "إنشاء حساب" : "Create account"}
                     </Link>
-                    <Link href="/partner/apply" onClick={() => setOpen(false)}>
+                    <Link href="/partner/apply" onClick={() => close(false)}>
                       {dictionary.becomePartner}
                     </Link>
                   </>
                 )}
               </nav>
+
               {signedIn && (
                 <div className="mobile-menu-signout">
                   <SignOut

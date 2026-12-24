@@ -6,6 +6,8 @@ export type BookingIntent = {
   expiresAt: number;
 };
 
+export const lastGuestBookingKey = "360kids:last-guest-booking";
+
 const key = (activityId: string) => `booking-intent:${activityId}`;
 const sevenDays = 7 * 24 * 60 * 60 * 1000;
 

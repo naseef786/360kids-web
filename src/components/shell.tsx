@@ -4,12 +4,15 @@ import {
   WorkspaceNav,
   type WorkspaceLink,
 } from "./workspace-nav";
+import {
+  buildWorkspaceLinks,
+  buildWorkspaceSwitchers,
+} from "@/lib/workspace-navigation";
 import { NotificationLink } from "./notification-controls";
 import { MobileAccountMenu } from "./mobile-account-menu";
 import { serverDictionary } from "@/lib/server-locale";
 import type { Locale, ShellDictionary } from "@/lib/i18n";
 import type { Identity, Page } from "@/lib/types";
-import { canUseAdminPath, operatorHome } from "@/lib/permissions";
 import "./workspace.css";
 import "./connected.css";
 
@@ -40,8 +43,10 @@ export function Header({
   locale,
   dictionary,
   workspaceLinks = [],
+  switchers = [],
 }: {
   workspaceLinks?: WorkspaceLink[];
+  switchers?: WorkspaceLink[];
   actor?: Identity | null;
   role?: "parent" | "partner" | "admin";
   locale: Locale;
@@ -56,6 +61,7 @@ export function Header({
             <Link href="/parent/activities">{dictionary.explore}</Link>
             <Link href="/#categories">{dictionary.categories}</Link>
             <Link href="/#how-it-works">{dictionary.howItWorks}</Link>
+            <Link href="/track-booking">{locale === "ar" ? "تتبّع الحجز" : "Track booking"}</Link>
           </>
         ) : (
           <Link href="/">
@@ -79,12 +85,11 @@ export function Header({
         )}
         <MobileAccountMenu
           workspaceLinks={workspaceLinks}
+          switchers={switchers}
           signedIn={Boolean(actor)}
           locale={locale}
           dictionary={dictionary}
-          canPartner={Boolean(actor?.roles.includes("partner"))}
-          canAdmin={Boolean(actor && canUseAdminPath(actor, "/admin"))}
-          adminHref={actor ? operatorHome(actor) : "/admin"}
+          role={role}
         />
       </div>
     </header>
@@ -119,120 +124,8 @@ export async function Shell({
   publicPage?: boolean;
 }) {
   const { locale, dictionary } = await serverDictionary();
-  const links: WorkspaceLink[] =
-    role === "parent"
-      ? [
-          { label: dictionary.nav.overview, href: "/parent", icon: "home" },
-          {
-            label: dictionary.nav.exploreActivities,
-            href: "/parent/activities",
-            icon: "search",
-          },
-          {
-            label: dictionary.nav.myBookings,
-            href: "/parent/bookings",
-            icon: "calendar",
-          },
-          {
-            label: dictionary.nav.childrenAccount,
-            href: "/parent/profile",
-            icon: "person",
-          },
-          {
-            label: dictionary.nav.savedActivities,
-            href: "/parent/saved",
-            icon: "heart",
-          },
-          {
-            label: dictionary.nav.support,
-            href: "/parent/support",
-            icon: "grid",
-          },
-          {
-            label: dictionary.becomePartner,
-            href: "/partner/apply",
-            icon: "grid",
-          },
-        ]
-      : role === "partner"
-        ? [
-            {
-              label: dictionary.nav.requests,
-              href: "/partner",
-              icon: "calendar",
-            },
-            {
-              label: dictionary.nav.listings,
-              href: "/partner/programs",
-              icon: "grid",
-            },
-            {
-              label: dictionary.nav.organizations,
-              href: "/partner/organizations",
-              icon: "home",
-            },
-            {
-              label: dictionary.nav.teamAccess,
-              href: "/partner/team",
-              icon: "person",
-            },
-            {
-              label: dictionary.nav.support,
-              href: "/partner/support",
-              icon: "grid",
-            },
-          ]
-        : [
-            { label: dictionary.nav.overview, href: "/admin", icon: "home" },
-            {
-              label: dictionary.nav.providerReviews,
-              href: "/admin/partners",
-              icon: "person",
-            },
-            {
-              label: dictionary.nav.catalogue,
-              href: "/admin/programs",
-              icon: "grid",
-            },
-            {
-              label: dictionary.nav.allBookings,
-              href: "/admin/bookings",
-              icon: "calendar",
-            },
-            {
-              label: dictionary.nav.correctionsAudit,
-              href: "/admin/operations",
-              icon: "check",
-            },
-            {
-              label: dictionary.nav.supportRequests,
-              href: "/admin/support",
-              icon: "grid",
-            },
-            {
-              label: locale === "ar" ? "رسائل التواصل" : "Contact messages",
-              href: "/admin/contact-submissions",
-              icon: "grid",
-            },
-            {
-              label: dictionary.nav.websiteContent,
-              href: "/admin/content",
-              icon: "grid",
-            },
-          ];
-  const navigation: WorkspaceLink[] = [
-    ...links.filter(link => role !== "admin" || (actor && canUseAdminPath(actor,link.href))),
-    {
-      label: locale === "ar" ? "أمان الحساب" : "Account security",
-      href: "/account/security",
-      icon: "check",
-    },
-    {
-      label: dictionary.notifications,
-      href: `/${role}/notifications`,
-      icon: "grid",
-    },
-  ];
+  const navigation = publicPage ? [] : buildWorkspaceLinks(role, actor, dictionary, locale);
+  const switchers = buildWorkspaceSwitchers(role, actor, dictionary, locale, publicPage);
   return (
     <div className="platform">
       <a className="skip-link" href="#main">
@@ -240,7 +133,8 @@ export async function Shell({
       </a>
       <Header
         actor={actor}
-        workspaceLinks={publicPage ? [] : navigation}
+        workspaceLinks={navigation}
+        switchers={switchers}
         role={role}
         locale={locale}
         dictionary={dictionary}

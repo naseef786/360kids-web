@@ -90,6 +90,7 @@ export type Booking = {
   response_due_at: string;
   payment_due_at: string | null;
   review_due_at?: string | null;
+  guest_contact?: { name: string; email: string } | null;
   snapshot: {
     title: string;
     provider: string;

@@ -25,8 +25,12 @@ export type MfaStatus = {
 };
 export type MfaEnrollment = {factorId:string;qrCode:string;secret:string};
 
-function check(error: AuthError, message: string) {
-  if (error) throw new RequestError(error.status === 429 ? 429 : error.status && error.status >= 500 ? 503 : 422,message);
+function check(error: AuthError, message: string, code = "SERVICE_UNAVAILABLE") {
+  if (!error) return;
+  if (error.status === 401) throw new RequestError(401, "Sign in to verify your identity.", undefined, "SESSION_EXPIRED");
+  if (error.status === 429) throw new RequestError(429, "Too many verification attempts. Wait a moment and try again.", undefined, "RATE_LIMITED");
+  if (error.status && error.status >= 500) throw new RequestError(503, "Verification is temporarily unavailable. Please try again.", undefined, "SERVICE_UNAVAILABLE");
+  throw new RequestError(422, message, undefined, code);
 }
 
 /** Tokens are only persisted through HttpOnly cookies by the route's SSR client. */
@@ -43,7 +47,7 @@ export async function handleMfa(request: Request, getAuth: () => Promise<MfaAuth
     const auth = await getAuth();
     const user = await auth.getUser();
     if (user.error || !user.data.user)
-      throw new RequestError(user.error?.status && user.error.status >= 500 ? 503 : 401,"Sign in to verify your identity.");
+      throw new RequestError(user.error?.status && user.error.status >= 500 ? 503 : 401,"Sign in to verify your identity.",undefined,user.error?.status && user.error.status >= 500 ? "SERVICE_UNAVAILABLE" : "SESSION_EXPIRED");
     const factors = await auth.mfa.listFactors();
     check(factors.error,"Unable to load authenticators. Please try again.");
     if (!factors.data) throw new RequestError(503,"Unable to load authenticators. Please try again.");
@@ -60,28 +64,32 @@ export async function handleMfa(request: Request, getAuth: () => Promise<MfaAuth
     if (body.action === "enroll") {
       // Never use enrollment to replace or bypass a verified second factor.
       if (factors.data.all.some(f => f.status === "verified") || totp.length)
-        throw new RequestError(409,"Use your existing authenticator or cancel an unfinished setup first.");
+        throw new RequestError(409,"Use your existing authenticator or cancel an unfinished setup first.",undefined,"PENDING_SETUP");
       const enrolled = await auth.mfa.enroll({factorType:"totp",friendlyName:"360 Kids authenticator",issuer:"360 Kids Activity"});
       check(enrolled.error,"Unable to start authenticator setup. Please try again.");
       if (!enrolled.data) throw new RequestError(503,"Unable to start authenticator setup. Please try again.");
       return json({factorId:enrolled.data.id,qrCode:enrolled.data.totp.qr_code,secret:enrolled.data.totp.secret} satisfies MfaEnrollment);
     }
     const factor = totp.find(f => f.id === body.factorId);
-    if (!factor) throw new RequestError(404,"Authenticator not found. Reload and try again.");
+    if (!factor) throw new RequestError(404,"Authenticator not found. Reload and try again.",undefined,"FACTOR_NOT_FOUND");
     if (body.action === "cancel-enrollment") {
       if (factor.status !== "unverified") throw new RequestError(403,"Verified authenticators cannot be removed here.");
       const cancelled = await auth.mfa.unenroll({factorId:factor.id});
       check(cancelled.error,"Unable to cancel setup. Please try again.");
       return json({saved:true});
     }
-    if (typeof body.code !== "string" || !/^\d{6}$/.test(body.code))
-      throw new RequestError(422,"Enter the six-digit authenticator code.");
-    const result = await auth.mfa.challengeAndVerify({factorId:factor.id,code:body.code});
-    check(result.error,"Unable to verify this code. Try the latest code from your authenticator.");
-    if (!result.data) throw new RequestError(503,"Verification is temporarily unavailable.");
+    const normalizedCode = typeof body.code === "string" ? body.code.replace(/\s+/g, "") : "";
+    if (!/^\d{6}$/.test(normalizedCode))
+      throw new RequestError(422,"Enter the six-digit authenticator code.",undefined,"INVALID_CODE");
+    const result = await auth.mfa.challengeAndVerify({factorId:factor.id,code:normalizedCode});
+    check(result.error,"Unable to verify this code. Try the latest code from your authenticator.","INVALID_CODE");
+    if (!result.data) throw new RequestError(503,"Verification is temporarily unavailable.",undefined,"SERVICE_UNAVAILABLE");
     // Verification refreshes the session; never serialize the SDK result/tokens.
     return json({next:safeNext(body.next)});
   } catch (error) {
-    return json({message:error instanceof RequestError ? error.message : "Verification is temporarily unavailable. Please try again."},error instanceof RequestError ? error.status : 503);
+    const status = error instanceof RequestError ? error.status : 503;
+    const code = error instanceof RequestError ? error.code : "SERVICE_UNAVAILABLE";
+    const message = error instanceof RequestError ? error.message : "Verification is temporarily unavailable. Please try again.";
+    return json({message,...(code ? {code} : {})},status);
   }
 }

@@ -65,10 +65,21 @@ test("MFA only challenges an owned TOTP factor and returns no tokens after succe
   assert.equal(calls.filter(c => c === "verify").length,1);
   const redirect = await handleMfa(request({action:"verify",factorId:"synthetic-factor",code:"123456",next:"//outside.invalid"}),async () => auth);
   assert.deepEqual(await redirect.json(),{next:"/parent"});
+  const spaced = await handleMfa(request({action:"verify",factorId:"synthetic-factor",code:"123 456",next:"/partner/team"}),async () => auth);
+  assert.equal(spaced.status,200);
+  assert.deepEqual(await spaced.json(),{next:"/partner/team"});
   auth.mfa.challengeAndVerify = async () => ({data:null,error:{status:429}});
-  assert.equal((await handleMfa(request({action:"verify",factorId:"synthetic-factor",code:"123456"}),async () => auth)).status,429);
+  const rateLimited = await handleMfa(request({action:"verify",factorId:"synthetic-factor",code:"123456"}),async () => auth);
+  assert.equal(rateLimited.status,429);
+  assert.equal((await rateLimited.json()).code,"RATE_LIMITED");
   auth.mfa.challengeAndVerify = async () => ({data:null,error:{status:422}});
-  assert.equal((await handleMfa(request({action:"verify",factorId:"synthetic-factor",code:"123456"}),async () => auth)).status,422);
+  const invalidCode = await handleMfa(request({action:"verify",factorId:"synthetic-factor",code:"123456"}),async () => auth);
+  assert.equal(invalidCode.status,422);
+  assert.equal((await invalidCode.json()).code,"INVALID_CODE");
+  auth.mfa.challengeAndVerify = async () => ({data:null,error:{status:401}});
+  const expired = await handleMfa(request({action:"verify",factorId:"synthetic-factor",code:"123456"}),async () => auth);
+  assert.equal(expired.status,401);
+  assert.equal((await expired.json()).code,"SESSION_EXPIRED");
 });
 
 test("MFA enrollment requires an explicit action; only unfinished owned setup can be cancelled",async () => {
