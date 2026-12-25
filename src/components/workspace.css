@@ -1663,6 +1663,20 @@ td:nth-child(1) {
   }
 }
 
+.header-signin {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 430px) {
+  .header-signin {
+    font-size: 13px;
+  }
+  [dir="rtl"] .brand > span {
+    display: none;
+  }
+}
+
 @media (max-width: 380px) {
   .category-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
