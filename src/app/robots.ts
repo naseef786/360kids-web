@@ -1,6 +1,8 @@
 import type { MetadataRoute } from "next";
 import { PRIVATE_ROBOTS_PATHS, indexingEnabled, siteUrl } from "@/lib/seo";
 
+export const dynamic = "force-dynamic";
+
 export default function robots(): MetadataRoute.Robots {
   const origin = siteUrl();
   if (!indexingEnabled()) {

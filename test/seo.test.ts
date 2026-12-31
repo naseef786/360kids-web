@@ -4,6 +4,7 @@ import {
   activityJsonLd,
   activityOgImage,
   breadcrumbJsonLd,
+  collectionPageJsonLd,
   indexingEnabled,
   organizationJsonLd,
   publicMetadata,
@@ -13,7 +14,7 @@ import {
   truncateDescription,
   websiteJsonLd,
 } from "../src/lib/seo";
-import robots from "../src/app/robots";
+import robots, { dynamic as robotsDynamic } from "../src/app/robots";
 
 test("SEO indexing guard is fail-closed by default and allows production only when explicitly enabled", () => {
   assert.equal(indexingEnabled({}), false);
@@ -43,7 +44,8 @@ test("siteUrl validates origin and falls back safely to production domain", () =
   assert.equal(siteUrl({ NEXT_PUBLIC_SITE_URL: "http://localhost:3000" }), "http://localhost:3000");
 });
 
-test("robots.ts disallows everything when indexing disabled and protects private routes when enabled", () => {
+test("robots.ts is dynamic, disallows everything when disabled, and protects private routes when enabled", () => {
+  assert.equal(robotsDynamic, "force-dynamic");
   const prev = process.env.SEO_INDEXING_ENABLED;
   try {
     delete process.env.SEO_INDEXING_ENABLED;
@@ -99,11 +101,27 @@ test("safeJsonLd escapes HTML-sensitive characters and builders produce clean sc
       version: 1,
     },
     "https://360kidsactivity.com",
+    [
+      {
+        id: "33333333-3333-3333-3333-333333333333",
+        starts_at: "2027-01-15T10:00:00.000Z",
+        cutoff_at: "2027-01-14T10:00:00.000Z",
+        capacity: 10,
+        allocated: 2,
+      },
+    ],
   );
   assert.equal(course["@type"], "Course");
   assert.equal(course.offers.price, "150.00");
   assert.equal(course.offers.priceCurrency, "AED");
+  assert.deepEqual(course.inLanguage, ["en", "ar"]);
+  assert.equal(course.isAccessibleForFree, false);
+  assert.equal(course.hasCourseInstance?.length, 1);
+  assert.equal(course.hasCourseInstance?.[0].startDate, "2027-01-15T10:00:00.000Z");
   assert.equal(course.audience.suggestedMinAge, 6);
+  const collection = collectionPageJsonLd("https://360kidsactivity.com", "ar");
+  assert.equal(collection["@type"], "CollectionPage");
+  assert.equal(collection.inLanguage, "ar");
   assert.equal(activityOgImage("Swimming"), "/activities/movement.jpg");
   assert.equal(activityOgImage("Arts & Crafts"), "/activities/creativity.jpg");
   assert.equal(activityOgImage("STEM"), "/activities/discovery.jpg");
@@ -128,6 +146,10 @@ test("publicMetadata configures canonical, Open Graph, Twitter, and Arabic local
   });
   assert.equal(meta.alternates?.canonical, "/parent/activities");
   assert.equal(meta.openGraph?.locale, "ar_AE");
+  assert.deepEqual(meta.openGraph?.alternateLocale, ["en_AE"]);
+  const ogImg = Array.isArray(meta.openGraph?.images) ? meta.openGraph.images[0] : undefined;
+  assert.equal(typeof ogImg === "object" && ogImg && "width" in ogImg ? ogImg.width : undefined, 1024);
+  assert.equal(typeof ogImg === "object" && ogImg && "height" in ogImg ? ogImg.height : undefined, 600);
   assert.equal((meta.twitter as { card?: string })?.card, "summary_large_image");
   assert.ok((meta.description ?? "").length <= 160);
   assert.ok(truncateDescription("Short text").length === 10);

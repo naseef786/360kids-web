@@ -16,7 +16,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     const first = await backend<Page<Activity>>("/activities?page=1&pageSize=100");
     const items = [...first.items];
-    const maxPages = Math.min(first.pages || 1, 10);
+    const maxPages = Math.min(first.pages || 1, 50);
     for (let page = 2; page <= maxPages; page++) {
       const next = await backend<Page<Activity>>(`/activities?page=${page}&pageSize=100`);
       items.push(...next.items);

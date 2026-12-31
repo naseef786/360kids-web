@@ -233,7 +233,15 @@ export async function DiscoveryScreen() {
             </button>
           </form>
         </div>
-        <Image className="hero-photo" src="/activities/discovery.jpg" alt="" width={1024} height={600} sizes="(max-width: 650px) 1px, 45vw" priority />
+        <Image
+          className="hero-photo"
+          src="/activities/discovery.jpg"
+          alt={locale === "ar" ? "أطفال يستكشفون أنشطة تعليمية وإبداعية في دبي" : "Children exploring learning and creative activities in Dubai"}
+          width={1024}
+          height={600}
+          sizes="(max-width: 650px) 1px, 45vw"
+          priority
+        />
       </section>
       </div>
       <section className="discovery-section">

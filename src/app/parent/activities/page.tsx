@@ -2,7 +2,13 @@ import type { Metadata } from "next";
 import { CatalogueScreen } from "@/components/screens";
 import type { Search } from "@/lib/page-query";
 import { serverLocale } from "@/lib/server-locale";
-import { publicMetadata } from "@/lib/seo";
+import {
+  breadcrumbJsonLd,
+  collectionPageJsonLd,
+  publicMetadata,
+  safeJsonLd,
+  siteUrl,
+} from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await serverLocale();
@@ -17,6 +23,32 @@ export async function generateMetadata(): Promise<Metadata> {
   });
 }
 
-export default function Page({ searchParams }: { searchParams: Search }) {
-  return <CatalogueScreen searchParams={searchParams} />;
+export default async function Page({ searchParams }: { searchParams: Search }) {
+  const locale = await serverLocale();
+  const origin = siteUrl();
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: safeJsonLd(collectionPageJsonLd(origin, locale)),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: safeJsonLd(
+            breadcrumbJsonLd(
+              [
+                { name: "Home", path: "/" },
+                { name: "Activities", path: "/parent/activities" },
+              ],
+              origin,
+            ),
+          ),
+        }}
+      />
+      <CatalogueScreen searchParams={searchParams} />
+    </>
+  );
 }

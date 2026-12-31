@@ -25,14 +25,27 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     description,
     applicationName: "360 Kids Activity",
+    icons: {
+      icon: "/brand/360-kids-logo.webp",
+      shortcut: "/brand/360-kids-logo.webp",
+      apple: "/brand/360-kids-logo.webp",
+    },
     openGraph: {
       type: "website",
       siteName: "360 Kids Activity",
       locale: ar ? "ar_AE" : "en_AE",
+      alternateLocale: ar ? ["en_AE"] : ["ar_AE"],
       title: defaultTitle,
       description,
       url: origin,
-      images: [{ url: `${origin}/activities/discovery.jpg`, alt: "360 Kids Activity" }],
+      images: [
+        {
+          url: `${origin}/activities/discovery.jpg`,
+          width: 1024,
+          height: 600,
+          alt: "360 Kids Activity",
+        },
+      ],
     },
     twitter: {
       card: "summary_large_image",

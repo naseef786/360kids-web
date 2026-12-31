@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { Locale } from "./i18n";
-import type { Activity } from "./types";
+import type { Activity, Session } from "./types";
 
 const DEFAULT_SITE_URL = "https://360kidsactivity.com";
 
@@ -97,10 +97,18 @@ export function publicMetadata({
       type: "website",
       siteName: "360 Kids Activity",
       locale: locale === "ar" ? "ar_AE" : "en_AE",
+      alternateLocale: locale === "ar" ? ["en_AE"] : ["ar_AE"],
       title,
       description: desc,
       url: fullUrl,
-      images: [{ url: absoluteImage, alt: title }],
+      images: [
+        {
+          url: absoluteImage,
+          width: 1024,
+          height: 600,
+          alt: title,
+        },
+      ],
     },
     twitter: {
       card: "summary_large_image",
@@ -161,8 +169,30 @@ export function websiteJsonLd(origin: string) {
   };
 }
 
-export function activityJsonLd(activity: Activity, origin: string) {
+export function activityJsonLd(
+  activity: Activity,
+  origin: string,
+  sessions: Session[] = [],
+) {
   const url = `${origin}/activities/${activity.id}`;
+  const upcoming = sessions
+    .filter((s) => s.starts_at && Number.isFinite(Date.parse(s.starts_at)))
+    .slice(0, 5)
+    .map((s) => ({
+      "@type": "CourseInstance",
+      courseMode: "Onsite",
+      startDate: s.starts_at,
+      location: {
+        "@type": "Place",
+        name: `${activity.area}, Dubai, UAE`,
+        address: {
+          "@type": "PostalAddress",
+          addressLocality: activity.area,
+          addressRegion: "Dubai",
+          addressCountry: "AE",
+        },
+      },
+    }));
   return {
     "@context": "https://schema.org",
     "@type": "Course",
@@ -170,6 +200,9 @@ export function activityJsonLd(activity: Activity, origin: string) {
     description: truncateDescription(activity.description, 300),
     url,
     image: `${origin}${activityOgImage(activity.category)}`,
+    inLanguage: ["en", "ar"],
+    isAccessibleForFree: false,
+    educationalLevel: `Ages ${activity.min_age}–${activity.max_age}`,
     provider: {
       "@type": "Organization",
       name: activity.provider_name,
@@ -189,6 +222,25 @@ export function activityJsonLd(activity: Activity, origin: string) {
       priceCurrency: "AED",
       availability: "https://schema.org/PreOrder",
       url,
+    },
+    ...(upcoming.length ? { hasCourseInstance: upcoming } : {}),
+  };
+}
+
+export function collectionPageJsonLd(origin: string, locale: Locale = "en") {
+  return {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name:
+      locale === "ar"
+        ? "استكشف أنشطة الأطفال في دبي"
+        : "Explore Children's Activities in Dubai",
+    url: `${origin}/parent/activities`,
+    inLanguage: locale,
+    isPartOf: {
+      "@type": "WebSite",
+      name: "360 Kids Activity",
+      url: origin,
     },
   };
 }
