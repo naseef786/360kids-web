@@ -13,6 +13,7 @@ import type {
   Page,
   Provider,
   Session,
+  SubscriptionPlan,
   Identity,
 } from "@/lib/types";
 import {
@@ -230,6 +231,7 @@ export function BookingRequest({
   emailVerified,
   locale,
   copy,
+  demoMode = false,
 }: {
   activity: Activity;
   childrenPage: Page<Child> | null;
@@ -238,6 +240,7 @@ export function BookingRequest({
   emailVerified: boolean;
   locale: Locale;
   copy: ParentCopy["request"];
+  demoMode?: boolean;
 }) {
   const router = useRouter();
   const [children, setChildren] = useState(childrenPage),
@@ -297,6 +300,13 @@ export function BookingRequest({
     return (
       <aside id="booking-panel" className="panel booking-form">
         <h2>{locale === "ar" ? "اطلب الحجز كضيف" : "Request to book as a guest"}</h2>
+        {demoMode && (
+          <p className="notice" role="status">
+            {locale === "ar"
+              ? "هذا نشاط تجريبي. استخدم بيانات عائلية وهمية فقط. لن يتم تحصيل أي أموال."
+              : "This is a demo activity. Use fictional family details only. No money will be collected."}
+          </p>
+        )}
         {guestBookingId ? (
           <div className="form-stack" role="status">
             <p>{locale === "ar" ? "استلمنا طلبك. سيتحقق المزوّد من التوفر." : "Request received. The provider will check availability."}</p>
@@ -410,6 +420,13 @@ export function BookingRequest({
   return (
     <aside id="booking-panel" className="panel booking-form">
       <h2>{copy.title}</h2>
+      {demoMode && (
+        <p className="notice" role="status">
+          {locale === "ar"
+            ? "هذا نشاط تجريبي. استخدم بيانات عائلية وهمية فقط. لن يتم تحصيل أي أموال."
+            : "This is a demo activity. Use fictional family details only. No money will be collected."}
+        </p>
+      )}
       <p className="record-meta">
         {copy.from} {money(activity.price_fils, locale)} {copy.perChild}
       </p>
@@ -968,30 +985,257 @@ export function StripeTestPayment({bookingId,enabled}:{bookingId:string;enabled:
     {error && <p className="notice error" role="alert">{error}</p>}
   </div>;
 }
-export function ProviderApplication() {
+const PARTNER_CATEGORIES = [
+  "Sports",
+  "Arts",
+  "STEM",
+  "Music",
+  "Swimming",
+  "Languages",
+  "Dance",
+  "Camps",
+];
+
+export function ProviderApplication({
+  plans = [],
+  locale = "en",
+}: {
+  plans?: SubscriptionPlan[];
+  locale?: Locale;
+}) {
+  const ar = locale === "ar";
+  const [selectedPlanId, setSelectedPlanId] = useState<string>(plans[0]?.id ?? "");
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const selectedPlan = plans.find((plan) => plan.id === selectedPlanId) ?? null;
+
   return (
     <MutationForm
-      label="Submit partner application"
+      label={ar ? "إرسال طلب الشراكة" : "Submit partner application"}
       reset
-      submit={(data) =>
-        request("/providers", "POST", {
-          name: data.get("name"),
-          description: data.get("description"),
-        })
+      pendingLabel={ar ? "جارٍ الإرسال…" : "Submitting…"}
+      successMessage={
+        ar
+          ? "تم استلام طلبك وهو قيد مراجعة فريق المنصة. تبقى أدوات المزوّد مقفلة حتى الموافقة."
+          : "Application received and pending review. Operational partner tools unlock after admin approval."
       }
+      onSuccess={() => {
+        setSelectedCategories([]);
+        setSelectedPlanId(plans[0]?.id ?? "");
+      }}
+      submit={(data, key) => {
+        if (plans.length > 0 && !selectedPlan) {
+          throw new Error(
+            ar
+              ? "يرجى اختيار إحدى الباقات المنشورة قبل الإرسال."
+              : "Please select one of the published partner packages before submitting.",
+          );
+        }
+        const websiteUrl = String(data.get("websiteUrl") ?? "").trim();
+        const address = String(data.get("address") ?? "").trim();
+        return request(
+          "/providers",
+          "POST",
+          {
+            name: String(data.get("name") ?? "").trim(),
+            legalName: String(data.get("legalName") ?? "").trim() || undefined,
+            tradeLicenseNumber: String(data.get("tradeLicenseNumber") ?? "").trim() || undefined,
+            contactName: String(data.get("contactName") ?? "").trim() || undefined,
+            businessEmail: String(data.get("businessEmail") ?? "").trim() || undefined,
+            businessPhone: String(data.get("businessPhone") ?? "").trim() || undefined,
+            area: String(data.get("area") ?? "").trim() || undefined,
+            ...(address ? { address } : {}),
+            ...(websiteUrl ? { websiteUrl } : {}),
+            categories: selectedCategories,
+            description: String(data.get("description") ?? "").trim(),
+            ...(selectedPlan
+              ? {
+                  selectedPlanId: selectedPlan.id,
+                  selectedPlanVersion: selectedPlan.version,
+                }
+              : {}),
+            termsAccepted: data.get("termsAccepted") === "on",
+          },
+          key,
+        );
+      }}
     >
-      <label>
-        Organization name
-        <input name="name" required maxLength={200} />
-      </label>
-      <label>
-        About your organization
-        <textarea name="description" minLength={10} maxLength={4000} required />
-      </label>
-      <p className="fine-print">
-        The platform team reviews your application before partner access becomes
-        available.
-      </p>
+      <fieldset className="stack">
+        <legend>{ar ? "1. بيانات النشاط التجاري" : "1. Business registration details"}</legend>
+        <div className="field-row">
+          <label>
+            {ar ? "الاسم التجاري / اسم المؤسسة" : "Organization / trading name"}
+            <input name="name" required maxLength={200} />
+          </label>
+          <label>
+            {ar ? "الاسم القانوني" : "Legal entity name"}
+            <input name="legalName" required maxLength={200} />
+          </label>
+        </div>
+        <div className="field-row">
+          <label>
+            {ar ? "رقم الرخصة التجارية" : "Trade license number"}
+            <input name="tradeLicenseNumber" required minLength={2} maxLength={100} />
+          </label>
+          <label>
+            {ar ? "اسم جهة الاتصال الرئيسية" : "Primary contact name"}
+            <input name="contactName" required minLength={2} maxLength={120} />
+          </label>
+        </div>
+        <div className="field-row">
+          <label>
+            {ar ? "البريد الإلكتروني للعمل" : "Business email"}
+            <input name="businessEmail" type="email" required maxLength={254} />
+          </label>
+          <label>
+            {ar ? "رقم هاتف العمل" : "Business phone"}
+            <input name="businessPhone" type="tel" required minLength={6} maxLength={40} placeholder="+971 50 000 0000" />
+          </label>
+        </div>
+        <div className="field-row">
+          <label>
+            {ar ? "المنطقة في دبي" : "Dubai area"}
+            <input name="area" required minLength={2} maxLength={120} placeholder={ar ? "مثال: دبي مارينا" : "e.g. Dubai Marina"} />
+          </label>
+          <label>
+            {ar ? "الموقع الإلكتروني (اختياري)" : "Website (optional)"}
+            <input name="websiteUrl" type="url" maxLength={300} placeholder="https://" />
+          </label>
+        </div>
+        <label>
+          {ar ? "العنوان الكامل (اختياري)" : "Venue or office address (optional)"}
+          <input name="address" maxLength={400} />
+        </label>
+        <fieldset className="stack">
+          <legend>{ar ? "فئات الأنشطة (اختياري)" : "Activity categories (optional)"}</legend>
+          <div className="chip-row">
+            {PARTNER_CATEGORIES.map((category) => {
+              const checked = selectedCategories.includes(category);
+              return (
+                <label className="inline-check" key={category}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(event) =>
+                      setSelectedCategories((prev) =>
+                        event.target.checked
+                          ? [...prev, category]
+                          : prev.filter((item) => item !== category),
+                      )
+                    }
+                  />
+                  <span>{category}</span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+        <label>
+          {ar ? "نبذة عن مؤسستك وأنشطتك" : "About your organization"}
+          <textarea
+            name="description"
+            minLength={10}
+            maxLength={4000}
+            required
+            placeholder={
+              ar
+                ? "اذكر الفئات العمرية، المؤهلات، وإجراءات السلامة الأساسية."
+                : "Describe the programmes you offer, age groups, and safety approach."
+            }
+          />
+        </label>
+      </fieldset>
+
+      <fieldset className="stack section-gap">
+        <legend>{ar ? "2. اختر باقة الشراكة السنوية" : "2. Choose a published annual package"}</legend>
+        {plans.length === 0 ? (
+          <p className="notice" role="status">
+            {ar
+              ? "لا توجد باقات منشورة حالياً. يمكنك إرسال بيانات مؤسستك وسيتواصل معك فريقنا لتأكيد الباقة قبل إصدار الفاتورة."
+              : "No partner packages are currently published. You may submit your business details now; the platform team will confirm package options and pricing before invoicing."}
+          </p>
+        ) : (
+          <div className="card-grid">
+            {plans.map((plan) => {
+              const checked = selectedPlanId === plan.id;
+              return (
+                <label
+                  key={plan.id}
+                  className="record-card"
+                  style={{
+                    cursor: "pointer",
+                    outline: checked ? "2px solid var(--brand-teal, #0e7c7b)" : undefined,
+                  }}
+                >
+                  <div className="section-heading">
+                    <span className="inline-check">
+                      <input
+                        type="radio"
+                        name="selectedPlanId"
+                        value={plan.id}
+                        checked={checked}
+                        required
+                        onChange={() => setSelectedPlanId(plan.id)}
+                      />
+                      <strong>{plan.name}</strong>
+                    </span>
+                    <span className="badge aqua">
+                      {plan.code} · v{plan.version}
+                    </span>
+                  </div>
+                  <p className="record-meta">
+                    <strong>{money(plan.total_fils, locale)}</strong>{" "}
+                    {ar ? "/ سنوياً شامل الضريبة" : "/ year incl. tax"}
+                  </p>
+                  <p className="fine-print">
+                    {ar
+                      ? `السعر الأساسي: ${money(plan.annual_price_fils, locale)} · الضريبة (${(plan.tax_bps / 100).toFixed(2)}%): ${money(plan.tax_fils, locale)}`
+                      : `Base: ${money(plan.annual_price_fils, locale)} · Tax (${(plan.tax_bps / 100).toFixed(2)}%): ${money(plan.tax_fils, locale)}`}
+                  </p>
+                  <p className="fine-print">
+                    {ar
+                      ? `مدة العقد: ${plan.term_months} شهراً · الخانات الترويجية المتزامنة: ${plan.promotion_slots}`
+                      : `${plan.term_months}-month term · ${plan.promotion_slots} concurrent promoted ${plan.promotion_slots === 1 ? "listing slot" : "listing slots"}`}
+                  </p>
+                  <p className="fine-print">
+                    {ar
+                      ? "يشمل إدارة الأنشطة، طلبات الحجز، وإدارة الفريق والفروع بعد الموافقة."
+                      : "Includes listings, booking requests, and branch/team tools once approved."}
+                  </p>
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </fieldset>
+
+      <div className="stack section-gap">
+        {selectedPlan && (
+          <div className="request-estimate" aria-live="polite">
+            <span>{ar ? "ملخص الباقة المختارة" : "Selected package snapshot"}</span>
+            <strong>
+              {selectedPlan.name} (v{selectedPlan.version}) · {money(selectedPlan.total_fils, locale)}
+            </strong>
+            <small>
+              {ar
+                ? `المدة: ${selectedPlan.term_months} شهراً · الضريبة ${(selectedPlan.tax_bps / 100).toFixed(2)}% · ${selectedPlan.promotion_slots} خانات ترويجية`
+                : `${selectedPlan.term_months} months · ${(selectedPlan.tax_bps / 100).toFixed(2)}% tax · ${selectedPlan.promotion_slots} promoted slots`}
+            </small>
+          </div>
+        )}
+        <label className="check-row">
+          <input name="termsAccepted" type="checkbox" required />
+          <span>
+            {ar
+              ? "أؤكد صحة بيانات المؤسسة وأفهم أن أدوات الشريك تفتح بعد موافقة الإدارة، وتُفعّل مزايا الباقة المدفوعة بعد التحقق من سداد الفاتورة."
+              : "I confirm these business details are accurate and understand that operational partner tools unlock after admin approval, while paid package entitlements activate only after invoice payment verification."}
+          </span>
+        </label>
+        <p className="fine-print">
+          {ar
+            ? "يُراجع فريق المنصة كل طلب قبل تفعيل أي صلاحيات. إرسال الطلب لا يعني تحصيل أي مبالغ."
+            : "No payment is charged when submitting this application. The selected package price and version are saved as a snapshot for admin review."}
+        </p>
+      </div>
     </MutationForm>
   );
 }

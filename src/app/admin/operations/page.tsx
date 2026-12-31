@@ -4,7 +4,7 @@ import { operationsResources, hasCapability } from "@/lib/permissions";
 import { StepUpNotice } from "@/components/step-up-notice";
 import { requireIdentity, backend } from "@/lib/server-api";
 import { pageQuery, type Search } from "@/lib/page-query";
-import type { Page } from "@/lib/types";
+import type { Page, Provider, SubscriptionPlan } from "@/lib/types";
 import { Shell, Title, Pager, Empty } from "@/components/shell";
 import { displayReference } from "@/lib/display-reference";
 import { dateTime } from "@/lib/types";
@@ -28,6 +28,9 @@ type RecordRow = {
   total_fils?: number;
   execution_reference?: string;
   code?: string;
+  version?: number;
+  plan_version?: number;
+  tax_bps?: number;
   annual_price_fils?: number;
   promotion_slots?: number;
   published?: boolean;
@@ -71,12 +74,22 @@ export default async function PageScreen({
   if (query.resource && !resources.includes(query.resource)) redirect("/access-denied");
   const { resource: unused, ...paging } = query;
   void unused;
-  const [data, operations] = await Promise.all([
+  const [data, operations, approvedProviders, publishedPlans] = await Promise.all([
     backend<Page<RecordRow>>(
       `/admin/lists/${resource}?${new URLSearchParams(paging)}`,
       token,
     ),
-    backend<{financeEnabled:boolean}>("/status"),
+    backend<{ financeEnabled: boolean }>("/status"),
+    resource === "subscription-invoices"
+      ? backend<Page<Provider>>("/providers?status=approved&pageSize=100", token).catch(() => ({
+          items: [] as Provider[],
+        }))
+      : Promise.resolve({ items: [] as Provider[] }),
+    resource === "subscription-invoices"
+      ? backend<{ items: SubscriptionPlan[] }>("/subscription-plans").catch(() => ({
+          items: [] as SubscriptionPlan[],
+        }))
+      : Promise.resolve({ items: [] as SubscriptionPlan[] }),
   ]);
   return (
     <Shell actor={actor} role="admin">
@@ -119,7 +132,21 @@ export default async function PageScreen({
           <details className="panel section-gap">
             <summary>Issue annual subscription invoice</summary>
             <div className="section-gap">
-              <SubscriptionInvoiceForm />
+              <SubscriptionInvoiceForm
+                providers={approvedProviders.items.map((p) => ({
+                  id: p.id,
+                  name: p.name,
+                  selected_plan_id: p.selected_plan_id,
+                  selected_plan_name: p.selected_plan_snapshot?.name ?? null,
+                }))}
+                plans={publishedPlans.items.map((pl) => ({
+                  id: pl.id,
+                  name: pl.name,
+                  code: pl.code,
+                  version: pl.version,
+                  total_fils: pl.total_fils,
+                }))}
+              />
             </div>
           </details>
         ) : (
@@ -156,7 +183,14 @@ export default async function PageScreen({
             )}
             {row.annual_price_fils !== undefined && row.annual_price_fils !== null && (
               <p className="record-meta">
-                AED {(row.annual_price_fils / 100).toFixed(2)} / year · {row.promotion_slots ?? 0} promotion slots
+                {row.code ? `${row.code} · ` : ""}
+                {row.version !== undefined ? `v${row.version} · ` : row.plan_version !== undefined ? `v${row.plan_version} · ` : ""}
+                AED {(row.annual_price_fils / 100).toFixed(2)} / year
+                {row.tax_bps !== undefined && row.tax_bps !== null
+                  ? ` · Tax ${(row.tax_bps / 100).toFixed(2)}% (incl. AED ${((row.annual_price_fils + Math.round((row.annual_price_fils * row.tax_bps) / 10000)) / 100).toFixed(2)})`
+                  : ""}
+                {" · "}
+                {row.promotion_slots ?? 0} promotion slots
               </p>
             )}
             {row.due_at && (

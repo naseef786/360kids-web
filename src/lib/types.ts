@@ -48,12 +48,51 @@ export type Child = {
   age_recorded_on: string | null;
   area: string | null;
 };
+export type SubscriptionPlan = {
+  id: string;
+  code: "discover" | "spotlight" | "signature";
+  name: string;
+  version: number;
+  annual_price_fils: number;
+  tax_bps: number;
+  tax_fils: number;
+  total_fils: number;
+  promotion_slots: number;
+  term_months: number;
+  published: boolean;
+};
+export type SelectedPlanSnapshot = {
+  id: string;
+  code: "discover" | "spotlight" | "signature";
+  name: string;
+  version: number;
+  annualPriceFils: number;
+  taxBps: number;
+  taxFils: number;
+  totalFils: number;
+  promotionSlots: number;
+  termMonths: number;
+  capturedAt: string;
+};
 export type Provider = {
   id: string;
   owner_id: string;
   name: string;
   description: string;
   status: string;
+  legal_name?: string | null;
+  trade_license_number?: string | null;
+  business_email?: string | null;
+  business_phone?: string | null;
+  website_url?: string | null;
+  area?: string | null;
+  address?: string | null;
+  contact_name?: string | null;
+  categories?: string[] | null;
+  selected_plan_id?: string | null;
+  selected_plan_snapshot?: SelectedPlanSnapshot | null;
+  review_reason?: string | null;
+  reviewed_at?: string | null;
 };
 export type Member = {
   user_id: string;

@@ -283,7 +283,14 @@ try {
   await partnerPage.click('button:has-text("Create account")');
   await partnerPage.waitForURL(`${webOrigin}/partner/apply`);
   await partnerPage.fill('input[name="name"]', orgName);
+  await partnerPage.fill('input[name="legalName"]', `${orgName} LLC`);
+  await partnerPage.fill('input[name="tradeLicenseNumber"]', "DED-STAGING-001");
+  await partnerPage.fill('input[name="contactName"]', "Staging Contact");
+  await partnerPage.fill('input[name="businessEmail"]', partnerEmail);
+  await partnerPage.fill('input[name="businessPhone"]', "+971500000001");
+  await partnerPage.fill('input[name="area"]', "Dubai Marina");
   await partnerPage.fill('textarea[name="description"]', "Staging E2E test STEM academy in Dubai.");
+  await partnerPage.check('input[name="termsAccepted"]');
   await partnerPage.click('button:has-text("Submit partner application")');
   await partnerPage.waitForSelector(`text=${orgName}`);
   await partnerPage.waitForSelector("text=pending");
@@ -326,7 +333,8 @@ try {
   await partnerPage.fill('input[name="cutoffAt"]', cutoffAt);
   await partnerPage.fill('input[name="capacity"]', "5");
   await partnerPage.fill('textarea[name="policy"]', "Full refund up to 48 hours before session start.");
-  await partnerPage.click('button:has-text("Submit activity for review")');
+  await partnerPage.click('button:has-text("Review listing")');
+  await partnerPage.click('button:has-text("Submit for review")');
   await partnerPage.waitForSelector(`text=${progTitle}`);
   await partnerPage.screenshot({ path: path.join(evidenceDir, "03_partner_draft_programme.png"), fullPage: true });
   pass("Partner created draft programme");

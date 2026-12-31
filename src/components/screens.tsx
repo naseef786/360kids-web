@@ -13,6 +13,7 @@ import type {
   Provider,
   Operations,
   Session,
+  SubscriptionPlan,
 } from "@/lib/types";
 import { money, dateTime, stateLabel } from "@/lib/types";
 import {
@@ -239,7 +240,7 @@ export async function DiscoveryScreen() {
         <div className="section-heading">
           <h2>{copy.discoverNew}</h2>
           <Link className="text-link" href="/parent/activities">
-            {copy.viewAll} →
+            {locale === "ar" ? `${copy.viewAll} ←` : `${copy.viewAll} →`}
           </Link>
         </div>
         {data.total ? (
@@ -331,11 +332,14 @@ export async function CatalogueScreen({
           <h2>{locale === "ar" ? "تعذّر تحميل الأنشطة" : "Couldn’t load activities"}</h2>
           <p className="record-meta">
             {locale === "ar"
-              ? "حدث خطأ أثناء الاتصال بالخادم. يُرجى إعادة المحاولة."
-              : "Something went wrong while loading programmes. Please try again."}
+              ? "قد يكون الخادم قيد التشغيل الآن. احتفظ بفلاترك وأعد المحاولة بعد لحظات."
+              : "The service may be waking up. Your filters are kept, so please try again in a moment."}
           </p>
           <div className="card-actions">
-            <Link className="btn small" href="/parent/activities">
+            <Link
+              className="btn small"
+              href={"/parent/activities?" + new URLSearchParams(query).toString()}
+            >
               {locale === "ar" ? "إعادة المحاولة" : "Retry"}
             </Link>
           </div>
@@ -410,10 +414,14 @@ export async function ActivityScreen({ id }: { id: string }) {
       `/activities/${id}/reviews?pageSize=10`,
     ),
   ]);
+  const demoMode =
+    /\bdemo\b/i.test(a.title) ||
+    /\bdemo\b/i.test(a.description) ||
+    /\bdemo\b/i.test(a.policy);
   return (
     <Shell actor={session?.actor} publicPage>
       <Link className="text-link" href="/parent/activities">
-        ← {copy.allActivitiesBack}
+        {locale === "ar" ? `→ ${copy.allActivitiesBack}` : `← ${copy.allActivitiesBack}`}
       </Link>
       <Title title={a.title} note={`${a.provider_name} · ${a.area}`} />
       <div className="detail-grid">
@@ -487,6 +495,7 @@ export async function ActivityScreen({ id }: { id: string }) {
           emailVerified={session?.actor.emailVerified === true}
           locale={locale}
           copy={copy.request}
+          demoMode={demoMode}
         />
       </div>
     </Shell>
@@ -630,7 +639,9 @@ export async function FamilyScreen() {
       <div className="section-heading section-gap">
         <h2>{copy.family.recentRequests}</h2>
         <Link className="text-link" href="/parent/bookings">
-          {copy.family.viewAll} ({bookings.total}) →
+          {locale === "ar"
+            ? `${copy.family.viewAll} (${bookings.total}) ←`
+            : `${copy.family.viewAll} (${bookings.total}) →`}
         </Link>
       </div>
       <div className="section-gap">
@@ -673,7 +684,7 @@ export async function FamilyScreen() {
             {copy.family.savedNote}
           </p>
           <Link className="text-link" href="/parent/saved">
-            {copy.family.viewSaved} →
+            {locale === "ar" ? `${copy.family.viewSaved} ←` : `${copy.family.viewSaved} →`}
           </Link>
         </section>
       </div>
@@ -800,7 +811,9 @@ export async function BookingDetailScreen({
         className="text-link"
         href={role === "partner" ? "/partner" : `/${role}/bookings`}
       >
-        ← {role === "parent" ? copy.booking.allRequests : "All requests"}
+        {locale === "ar"
+          ? `→ ${role === "parent" ? copy.booking.allRequests : "جميع الطلبات"}`
+          : `← ${role === "parent" ? copy.booking.allRequests : "All requests"}`}
       </Link>
       <Title title={b.snapshot.title} note={b.snapshot.provider} />
       <div className="detail-grid request-detail">
@@ -874,8 +887,14 @@ export async function BookingDetailScreen({
           <dl>
             <dt>{role === "parent" ? copy.booking.session : locale === "ar" ? "الموعد" : "Session"}</dt>
             <dd>{dateTime(b.snapshot.startsAt, locale)} ({copy.booking.dubaiTime})</dd>
-            <dt>{role === "parent" ? copy.booking.children : locale === "ar" ? "الأطفال" : "Children"}</dt>
-            <dd>{b.snapshot.children.map((c) => c.firstName).join(", ")}</dd>
+            <dt>{role === "parent" ? (locale === "ar" ? "الأطفال" : "Children") : locale === "ar" ? "الأطفال" : "Children"}</dt>
+            <dd>
+              {b.snapshot.children.some((c) => Boolean(c.firstName))
+                ? b.snapshot.children.map((c) => c.firstName).filter(Boolean).join(", ")
+                : locale === "ar"
+                  ? `${b.quantity} ${b.quantity === 1 ? "مشارك" : "مشاركين"} (الأسماء محجوبة وفق صلاحيتك)`
+                  : `${b.quantity} ${b.quantity === 1 ? "participant" : "participants"} (names restricted)`}
+            </dd>
             <dt>{role === "parent" ? copy.booking.total : locale === "ar" ? "الإجمالي" : "Total"}</dt>
             <dd>{money(b.amount_fils, locale)}</dd>
             <dt>{role === "parent" ? copy.booking.reference : locale === "ar" ? "مرجع الطلب" : "Request reference"}</dt>
@@ -1124,15 +1143,25 @@ export async function OrganizationsScreen({
       : apply
         ? "/partner/apply"
         : "/partner/organizations",
-    { actor, token } = await requireIdentity(
-      path,
-      admin ? "superadmin" : undefined,
-    ),
-    query = await pageQuery(searchParams, ["status","owned"], {status:["pending","approved","rejected","suspended"]}),
-    data = await backend<Page<Provider>>(
-      `/providers?${new URLSearchParams(query)}`,
-      token,
-    );
+    [{ actor, token }, { locale }, query] = await Promise.all([
+      requireIdentity(path, admin ? "superadmin" : undefined),
+      serverDictionary(),
+      pageQuery(searchParams, ["status", "owned"], {
+        status: ["pending", "approved", "rejected", "suspended"],
+      }),
+    ]),
+    [data, plansPage] = await Promise.all([
+      backend<Page<Provider>>(
+        `/providers?${new URLSearchParams(query)}`,
+        token,
+      ),
+      apply
+        ? backend<{ items: SubscriptionPlan[] }>("/subscription-plans").catch(() => ({
+            items: [] as SubscriptionPlan[],
+          }))
+        : Promise.resolve({ items: [] as SubscriptionPlan[] }),
+    ]);
+  const ar = locale === "ar";
   return (
     <Shell
       actor={actor}
@@ -1145,64 +1174,166 @@ export async function OrganizationsScreen({
           admin
             ? "Provider reviews"
             : apply
-              ? "Become a 360 Kids partner"
-              : "Your organizations"
+              ? ar ? "كن شريكاً مع 360 كيدز" : "Become a 360 Kids partner"
+              : ar ? "مؤسساتك" : "Your organizations"
         }
         note={
           admin
-            ? "Review organizations before they join the public catalogue."
-            : "Bring more possibilities to families in Dubai."
+            ? "Review business registration details and the selected package snapshot before approving."
+            : ar
+              ? "أضف أنشطتك وقدّمها للعائلات في دبي."
+              : "Bring more possibilities to families in Dubai."
         }
       />
       {apply && (
         <section className="panel">
-          <ProviderApplication />
+          <ProviderApplication plans={plansPage.items} locale={locale} />
         </section>
       )}
       <div className="card-grid section-gap">
-        {data.items.map((provider) => (
-          <article className="record-card" key={provider.id}>
-            <div className="section-heading">
-              <h3>{provider.name}</h3>
-              <span className="badge aqua">{provider.status}</span>
-            </div>
-            <p className="record-meta">{provider.description}</p>
-            {admin && (
-              <details>
-                <summary>Review application</summary>
-                <ProviderReview provider={provider} />
-              </details>
-            )}
-            {!admin && provider.status === "pending" && (
-              <p className="notice">
-                Application pending review. Operational partner tools unlock after admin approval.
-              </p>
-            )}
-            {!admin && provider.status === "rejected" && (
-              <p className="notice error">
-                This application was not approved. Review the details or contact support.
-              </p>
-            )}
-            {!admin && provider.status === "approved" && (
-              <div className="card-actions">
-                <Link className="btn outline small" href="/partner">
-                  Open requests →
-                </Link>
-                <Link className="btn small" href="/partner/team">
-                  Manage team & branches →
-                </Link>
+        {data.items.map((provider) => {
+          const snap = provider.selected_plan_snapshot;
+          return (
+            <article className="record-card" key={provider.id}>
+              <div className="section-heading">
+                <h3>{provider.name}</h3>
+                <span className="badge aqua">{provider.status}</span>
               </div>
-            )}
-          </article>
-        ))}
+              <p className="record-meta">{provider.description}</p>
+              {(provider.legal_name ||
+                provider.trade_license_number ||
+                provider.contact_name ||
+                provider.business_email ||
+                provider.business_phone ||
+                provider.area) && (
+                <dl className="record-meta" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "4px" }}>
+                  {provider.legal_name && (
+                    <div>
+                      <strong>{ar ? "الاسم القانوني:" : "Legal name:"}</strong> {provider.legal_name}
+                    </div>
+                  )}
+                  {provider.trade_license_number && (
+                    <div>
+                      <strong>{ar ? "الرخصة التجارية:" : "Trade license:"}</strong> {provider.trade_license_number}
+                    </div>
+                  )}
+                  {provider.contact_name && (
+                    <div>
+                      <strong>{ar ? "جهة الاتصال:" : "Contact:"}</strong> {provider.contact_name}
+                    </div>
+                  )}
+                  {provider.business_email && (
+                    <div>
+                      <strong>{ar ? "البريد الإلكتروني:" : "Email:"}</strong> {provider.business_email}
+                    </div>
+                  )}
+                  {provider.business_phone && (
+                    <div>
+                      <strong>{ar ? "الهاتف:" : "Phone:"}</strong> {provider.business_phone}
+                    </div>
+                  )}
+                  {provider.area && (
+                    <div>
+                      <strong>{ar ? "المنطقة:" : "Area:"}</strong> {provider.area}
+                      {provider.address ? ` · ${provider.address}` : ""}
+                    </div>
+                  )}
+                  {provider.website_url && (
+                    <div>
+                      <strong>{ar ? "الموقع:" : "Website:"}</strong>{" "}
+                      <a className="text-link" href={provider.website_url} target="_blank" rel="noopener noreferrer">
+                        {provider.website_url}
+                      </a>
+                    </div>
+                  )}
+                  {provider.categories && provider.categories.length > 0 && (
+                    <div>
+                      <strong>{ar ? "الفئات:" : "Categories:"}</strong> {provider.categories.join(", ")}
+                    </div>
+                  )}
+                </dl>
+              )}
+              {snap ? (
+                <div className="notice" role="region" aria-label={ar ? "الباقة المختارة" : "Selected package"}>
+                  <p>
+                    <strong>{snap.name}</strong> ({snap.code} · v{snap.version})
+                  </p>
+                  <p className="fine-print">
+                    {ar
+                      ? `الأساسي: ${money(snap.annualPriceFils, locale)} · الضريبة (${(snap.taxBps / 100).toFixed(2)}%): ${money(snap.taxFils, locale)} · الإجمالي: ${money(snap.totalFils, locale)}`
+                      : `Base: ${money(snap.annualPriceFils, locale)} · Tax (${(snap.taxBps / 100).toFixed(2)}%): ${money(snap.taxFils, locale)} · Total: ${money(snap.totalFils, locale)}`}
+                  </p>
+                  <p className="fine-print">
+                    {ar
+                      ? `المدة: ${snap.termMonths} شهراً · ${snap.promotionSlots} خانات ترويجية متزامنة`
+                      : `${snap.termMonths}-month term · ${snap.promotionSlots} concurrent promotion ${snap.promotionSlots === 1 ? "slot" : "slots"}`}
+                  </p>
+                </div>
+              ) : (
+                <p className="fine-print">
+                  {ar
+                    ? "لم يتم اختيار باقة عند التقديم."
+                    : "No package snapshot recorded with this application."}
+                </p>
+              )}
+              {provider.review_reason && (
+                <p className={provider.status === "rejected" || provider.status === "suspended" ? "notice error" : "notice"}>
+                  <strong>{ar ? "ملاحظة المراجعة:" : "Review note:"}</strong> {provider.review_reason}
+                </p>
+              )}
+              {admin && (
+                <div className="stack">
+                  <details>
+                    <summary>Review application</summary>
+                    <ProviderReview provider={provider} />
+                  </details>
+                  {provider.status === "approved" && provider.selected_plan_id && (
+                    <Link
+                      className="btn outline small"
+                      href="/admin/operations?resource=subscription-invoices"
+                    >
+                      Issue subscription invoice →
+                    </Link>
+                  )}
+                </div>
+              )}
+              {!admin && provider.status === "pending" && (
+                <p className="notice">
+                  {ar
+                    ? "الطلب قيد المراجعة. ستتوفر أدوات الشريك بعد موافقة الإدارة."
+                    : "Application pending review. Operational partner tools unlock after admin approval."}
+                </p>
+              )}
+              {!admin && provider.status === "rejected" && (
+                <p className="notice error">
+                  {ar
+                    ? "لم تتم الموافقة على هذا الطلب. راجع الملاحظة أعلاه أو تواصل مع الدعم."
+                    : "This application was not approved. Review the details above or contact support."}
+                </p>
+              )}
+              {!admin && provider.status === "approved" && (
+                <div className="card-actions">
+                  <Link className="btn outline small" href="/partner">
+                    {ar ? "فتح الطلبات ←" : "Open requests →"}
+                  </Link>
+                  <Link className="btn small" href="/partner/team">
+                    {ar ? "إدارة الفريق والفروع ←" : "Manage team & branches →"}
+                  </Link>
+                </div>
+              )}
+            </article>
+          );
+        })}
       </div>
       {!data.total && (
         <Empty
-          title="No organizations yet"
+          title={ar ? "لا توجد مؤسسات بعد" : "No organizations yet"}
           note={
             admin
               ? "New partner applications will appear here."
-              : "Submit an application to bring your activities to 360 Kids."
+              : ar
+                ? "أرسل طلباً لإضافة أنشطتك إلى 360 كيدز."
+                : "Submit an application to bring your activities to 360 Kids."
           }
         />
       )}

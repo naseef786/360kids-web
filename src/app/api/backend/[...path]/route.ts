@@ -61,7 +61,7 @@ async function handle(
         body,
         cache: "no-store",
         redirect: "error",
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(45000),
       },
     );
     const payload = response.status === 204 ? null : await response.text();

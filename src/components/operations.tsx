@@ -185,22 +185,19 @@ export function SubscriptionPlanForm() {
   return (
     <MutationForm
       label="Save subscription plan"
-      submit={(data) =>
-        request("/admin/subscription-plans", "PUT", {
+      submit={(data) => {
+        const priceRaw = String(data.get("annualPriceAed") ?? "").trim();
+        const taxRaw = String(data.get("taxPercent") ?? "").trim();
+        const slotsRaw = String(data.get("promotionSlots") ?? "").trim();
+        return request("/admin/subscription-plans", "PUT", {
           code: data.get("code"),
-          name: data.get("name"),
-          annualPriceFils: data.get("annualPriceAed")
-            ? Math.round(Number(data.get("annualPriceAed")) * 100)
-            : undefined,
-          taxBps: data.get("taxPercent")
-            ? Math.round(Number(data.get("taxPercent")) * 100)
-            : undefined,
-          promotionSlots: data.get("promotionSlots")
-            ? Number(data.get("promotionSlots"))
-            : undefined,
+          name: String(data.get("name") ?? "").trim(),
+          annualPriceFils: priceRaw !== "" ? Math.round(Number(priceRaw) * 100) : undefined,
+          taxBps: taxRaw !== "" ? Math.round(Number(taxRaw) * 100) : undefined,
+          promotionSlots: slotsRaw !== "" ? Number(slotsRaw) : undefined,
           published: data.get("published") === "on",
-        })
-      }
+        });
+      }}
     >
       <label>
         Plan tier
@@ -233,25 +230,93 @@ export function SubscriptionPlanForm() {
     </MutationForm>
   );
 }
-export function SubscriptionInvoiceForm() {
+export function SubscriptionInvoiceForm({
+  providers = [],
+  plans = [],
+}: {
+  providers?: Array<{
+    id: string;
+    name: string;
+    selected_plan_id?: string | null;
+    selected_plan_name?: string | null;
+  }>;
+  plans?: Array<{
+    id: string;
+    name: string;
+    code: string;
+    version: number;
+    total_fils: number;
+  }>;
+}) {
+  const [providerId, setProviderId] = useState(providers[0]?.id ?? "");
+  const selectedProvider = providers.find((p) => p.id === providerId);
+  const [planId, setPlanId] = useState(
+    selectedProvider?.selected_plan_id && plans.some((pl) => pl.id === selectedProvider.selected_plan_id)
+      ? selectedProvider.selected_plan_id
+      : (plans[0]?.id ?? ""),
+  );
   return (
     <MutationForm
       label="Issue subscription invoice"
       submit={(data) =>
         request("/admin/subscription-invoices", "POST", {
-          providerId: data.get("providerId"),
-          planId: data.get("planId"),
+          providerId: providers.length ? providerId : data.get("providerId"),
+          planId: plans.length ? planId : data.get("planId"),
         })
       }
     >
-      <label>
-        Provider ID
-        <input name="providerId" required pattern="[0-9a-fA-F-]{36}" />
-      </label>
-      <label>
-        Published plan ID
-        <input name="planId" required pattern="[0-9a-fA-F-]{36}" />
-      </label>
+      {providers.length > 0 ? (
+        <label>
+          Approved partner
+          <select
+            name="providerId"
+            value={providerId}
+            required
+            onChange={(event) => {
+              const next = event.target.value;
+              setProviderId(next);
+              const match = providers.find((p) => p.id === next);
+              if (match?.selected_plan_id && plans.some((pl) => pl.id === match.selected_plan_id)) {
+                setPlanId(match.selected_plan_id);
+              }
+            }}
+          >
+            {providers.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+                {p.selected_plan_name ? ` (selected: ${p.selected_plan_name})` : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <label>
+          Provider ID
+          <input name="providerId" required pattern="[0-9a-fA-F-]{36}" />
+        </label>
+      )}
+      {plans.length > 0 ? (
+        <label>
+          Published plan
+          <select
+            name="planId"
+            value={planId}
+            required
+            onChange={(event) => setPlanId(event.target.value)}
+          >
+            {plans.map((pl) => (
+              <option key={pl.id} value={pl.id}>
+                {pl.name} ({pl.code} · v{pl.version}) — AED {(pl.total_fils / 100).toFixed(2)} incl. tax
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <label>
+          Published plan ID
+          <input name="planId" required pattern="[0-9a-fA-F-]{36}" />
+        </label>
+      )}
     </MutationForm>
   );
 }
