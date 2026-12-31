@@ -5,11 +5,44 @@ import "@/components/connected.css";
 import { Suspense } from "react";
 import { MobileNavigation } from "@/components/mobile-dock";
 import { serverLocale } from "@/lib/server-locale";
-export const metadata: Metadata = {
-  title: "360 Kids Activity",
-  description: "Discover and request children's activities across Dubai.",
-  robots: { index: false, follow: false },
-};
+import { robotsPolicy, siteUrl } from "@/lib/seo";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await serverLocale();
+  const origin = siteUrl();
+  const ar = locale === "ar";
+  const defaultTitle = ar
+    ? "360 Kids Activity — أنشطة الأطفال في دبي"
+    : "360 Kids Activity — Children's Activities in Dubai";
+  const description = ar
+    ? "اكتشف واطلب أفضل الأنشطة والدروس والتجارب العائلية للأطفال من عمر 0 إلى 16 عاماً في دبي."
+    : "Discover and request children's classes, sports, arts, and family experiences for ages 0–16 across Dubai.";
+  return {
+    metadataBase: new URL(origin),
+    title: {
+      default: defaultTitle,
+      template: "%s | 360 Kids Activity",
+    },
+    description,
+    applicationName: "360 Kids Activity",
+    openGraph: {
+      type: "website",
+      siteName: "360 Kids Activity",
+      locale: ar ? "ar_AE" : "en_AE",
+      title: defaultTitle,
+      description,
+      url: origin,
+      images: [{ url: `${origin}/activities/discovery.jpg`, alt: "360 Kids Activity" }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: defaultTitle,
+      description,
+      images: [`${origin}/activities/discovery.jpg`],
+    },
+    robots: robotsPolicy(true),
+  };
+}
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,

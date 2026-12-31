@@ -1,7 +1,49 @@
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import type { Search } from "@/lib/page-query";
 import { ContentScreen, PublicPage, SupportScreen, ContactInboxScreen, contentSlugs } from "@/components/service-screens";
 import { NotificationScreen } from "@/components/notification-screen";
+import { serverLocale } from "@/lib/server-locale";
+import { publicMetadata } from "@/lib/seo";
+
+const PUBLIC_PAGE_META: Record<string, { en: [string, string]; ar: [string, string] }> = {
+  about: {
+    en: ["About 360 Kids Activity", "Learn how 360 Kids Activity connects families in Dubai with trusted children's activity providers."],
+    ar: ["عن 360 Kids Activity", "تعرّف على منصة 360 Kids Activity التي تربط العائلات في دبي بمزوّدي الأنشطة الموثوقين."],
+  },
+  contact: {
+    en: ["Contact us", "Reach the 360 Kids Activity team in Dubai for booking, family, or partner enquiries."],
+    ar: ["تواصل معنا", "تواصل مع فريق 360 Kids Activity في دبي لاستفسارات العائلات والحجوزات والشركاء."],
+  },
+  faq: {
+    en: ["Frequently Asked Questions", "Answers to common questions about booking requests, availability checks, and cancellations."],
+    ar: ["الأسئلة الشائعة", "إجابات عن الأسئلة الشائعة حول طلبات الحجز والتحقق من التوفر والإلغاء."],
+  },
+  terms: {
+    en: ["Terms & Conditions", "Read the terms governing use of the 360 Kids Activity platform."],
+    ar: ["الشروط والأحكام", "اطّلع على الشروط والأحكام المنظمة لاستخدام منصة 360 Kids Activity."],
+  },
+  privacy: {
+    en: ["Privacy Policy", "How 360 Kids Activity protects family and children's personal information."],
+    ar: ["سياسة الخصوصية", "كيف تحمي منصة 360 Kids Activity بيانات العائلات والأطفال الشخصية."],
+  },
+};
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ path: string[] }>;
+}): Promise<Metadata> {
+  const segments = (await params).path;
+  const name = segments.join("/");
+  const locale = await serverLocale();
+  const meta = PUBLIC_PAGE_META[name];
+  if (meta) {
+    const [title, description] = meta[locale];
+    return publicMetadata({ title, description, path: `/${name}`, locale });
+  }
+  return { robots: { index: false, follow: false } };
+}
 const aliases:Record<string,string>={
   activities:"/parent/activities",shop:"/parent/activities",brands:"/parent/activities",
   cart:"/parent/bookings",checkout:"/parent/bookings","my-account":"/parent",
