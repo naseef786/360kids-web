@@ -1194,9 +1194,25 @@ export async function OrganizationsScreen({
         }
       />
       {apply && (
-        <section className="panel">
-          <ProviderApplication plans={plansPage.items} locale={locale} />
-        </section>
+        data.items.some((p) => p.status === "pending") ? (
+          <section className="panel stack">
+            <p className="notice" role="status">
+              {ar
+                ? "لديك طلب شراكة قيد المراجعة حالياً. راجع حالته أدناه قبل تقديم طلب جديد."
+                : "You already have a partner application under review below. Wait for our decision before submitting another."}
+            </p>
+            <details>
+              <summary>{ar ? "تقديم طلب لمؤسسة إضافية" : "Apply for an additional organization"}</summary>
+              <div className="section-gap">
+                <ProviderApplication plans={plansPage.items} locale={locale} />
+              </div>
+            </details>
+          </section>
+        ) : (
+          <section className="panel">
+            <ProviderApplication plans={plansPage.items} locale={locale} />
+          </section>
+        )
       )}
       <div className="card-grid section-gap">
         {data.items.map((provider) => {

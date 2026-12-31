@@ -35,6 +35,16 @@ type RecordRow = {
   promotion_slots?: number;
   published?: boolean;
   plan_name?: string;
+  plan_snapshot?: {
+    code: string;
+    name: string;
+    version: number;
+    annualPriceFils: number;
+    taxBps: number;
+    taxFils: number;
+    totalFils: number;
+    promotionSlots: number;
+  } | null;
   due_at?: string;
   reason?: string;
   resolution_outcome?: string;
@@ -181,7 +191,15 @@ export default async function PageScreen({
             {row.published !== undefined && (
               <span className="badge aqua">{row.published ? "published" : "draft"}</span>
             )}
-            {row.annual_price_fils !== undefined && row.annual_price_fils !== null && (
+            {row.plan_snapshot ? (
+              <p className="record-meta">
+                {row.plan_snapshot.code} · v{row.plan_snapshot.version} · AED{" "}
+                {(row.plan_snapshot.annualPriceFils / 100).toFixed(2)} / year · Tax{" "}
+                {(row.plan_snapshot.taxBps / 100).toFixed(2)}% (incl. AED{" "}
+                {(row.plan_snapshot.totalFils / 100).toFixed(2)}) ·{" "}
+                {row.plan_snapshot.promotionSlots} promotion slots
+              </p>
+            ) : row.annual_price_fils !== undefined && row.annual_price_fils !== null && (
               <p className="record-meta">
                 {row.code ? `${row.code} · ` : ""}
                 {row.version !== undefined ? `v${row.version} · ` : row.plan_version !== undefined ? `v${row.plan_version} · ` : ""}

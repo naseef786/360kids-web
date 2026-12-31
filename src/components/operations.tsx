@@ -227,6 +227,9 @@ export function SubscriptionPlanForm() {
         <input name="published" type="checkbox" />
         <span>Publish plan (requires price, tax, and slot limit)</span>
       </label>
+      <p className="fine-print">
+        Saving an existing tier creates a new plan version. Previously submitted partner applications and issued invoices keep their saved snapshot.
+      </p>
     </MutationForm>
   );
 }
