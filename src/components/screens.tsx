@@ -38,6 +38,7 @@ import { RecommendedActivities, type RecommendationResponse } from "./recommende
 import { PreferencesPanel, type ParentPreferences } from "./preferences-panel";
 import { collectionHref, DEFAULT_COLLECTIONS, parseCollections, parseTheme } from "@/lib/storefront";
 import {
+  AccountDeletionForm,
   ActivityForm,
   BookingActions,
   BookingRequest,
@@ -1103,6 +1104,12 @@ export async function ProfilesScreen({
         <Link className="text-link" href="/reset-password">{locale === "ar" ? "تغيير كلمة المرور" : "Change password"}</Link>
         <p className="fine-print">{locale === "ar" ? "معرّف الحساب لصلاحيات فريق الشريك" : "Account ID for partner staff access"}</p>
         <p className="wrap-id">{actor.id}</p>
+      </details>
+      <details className="panel profile-editor">
+        <summary>{locale === "ar" ? "طلب حذف الحساب" : "Request account deletion"}</summary>
+        <div className="section-gap">
+          <AccountDeletionForm locale={locale} />
+        </div>
       </details>
     </Shell>
   );

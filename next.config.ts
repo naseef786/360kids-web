@@ -30,6 +30,7 @@ const config: NextConfig = {
         "/partner/programs",
         "/partner/team",
         "/partner/bookings/:path*",
+        "/parent/basket",
         "/parent/bookings/:path*",
         "/parent/profile",
         "/parent/saved",

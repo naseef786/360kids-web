@@ -32,6 +32,7 @@ import { money, dateTime } from "@/lib/types";
 import type { Locale } from "@/lib/i18n";
 import type { ParentCopy } from "@/lib/parent-copy";
 import { clearBookingIntent, lastGuestBookingKey, readBookingIntent, saveBookingIntent } from "@/lib/booking-intent";
+import { addBasketItem } from "@/lib/basket";
 export function MutationForm<Result = unknown>({
   children,
   submit,
@@ -244,6 +245,7 @@ export function BookingRequest({
 }) {
   const router = useRouter();
   const [children, setChildren] = useState(childrenPage),
+    [basketNote, setBasketNote] = useState(""),
     [selected, setSelected] = useState<string[]>([]),
     [loading, setLoading] = useState(false),
     [error, setError] = useState("");
@@ -621,11 +623,71 @@ export function BookingRequest({
             <input type="checkbox" name="policyAccepted" required />
             <span>{copy.acceptPolicy}</span>
           </label>
+          <div className="card-actions">
+            <button
+              type="button"
+              className="btn outline small"
+              disabled={!sessionId}
+              onClick={() => {
+                const session = sessions.find((s) => s.id === sessionId);
+                if (!session) return;
+                const result = addBasketItem(localStorage, {
+                  activityId: activity.id,
+                  title: activity.title,
+                  area: activity.area,
+                  activityVersion: activity.version,
+                  sessionId: session.id,
+                  startsAt: session.starts_at,
+                  priceFils: activity.price_fils,
+                  policy: activity.policy,
+                });
+                setBasketNote(
+                  result.status === "added"
+                    ? locale === "ar" ? "تمت إضافة الموعد إلى السلة." : "Added to request basket."
+                    : result.status === "exists"
+                      ? locale === "ar" ? "هذا الموعد موجود في السلة بالفعل." : "This session is already in your basket."
+                      : locale === "ar" ? "السلة ممتلئة (الحد الأقصى 10 مواعيد)." : "Basket is full (max 10 sessions).",
+                );
+              }}
+            >
+              {locale === "ar" ? "أضف إلى السلة" : "Add to basket"}
+            </button>
+            {basketNote && (
+              <Link className="text-link" href="/parent/basket">
+                {basketNote} {locale === "ar" ? "← فتح السلة" : "Open basket →"}
+              </Link>
+            )}
+          </div>
         </MutationForm>
       )}
     </aside>
   );
 }
+export function AccountDeletionForm({ locale = "en" }: { locale?: Locale }) {
+  const ar = locale === "ar";
+  return (
+    <MutationForm<{ id: string; status: string }>
+      label={ar ? "إرسال طلب حذف الحساب" : "Submit deletion request"}
+      pendingLabel={ar ? "جارٍ الإرسال…" : "Submitting…"}
+      successMessage={
+        ar
+          ? "تم تسجيل طلب حذف الحساب لدى فريق الخصوصية والدعم للمراجعة. لا يُعد الحساب محذوفاً فور الإرسال."
+          : "Deletion request logged with our privacy and support team for review. Your account is not erased immediately on submission."
+      }
+      submit={() => request("/me/deletion-request", "POST", {})}
+    >
+      <label className="check-row">
+        <input type="checkbox" name="confirmDeletion" required />
+        <span>
+          {ar
+            ? "أفهم أن فريق الدعم سيراجع طلب حذف حسابي وبياناتي الشخصية، وقد تُحتفظ سجلات الحجوزات أو المالية فقط إذا اقتضت المتطلبات القانونية."
+            : "I understand support will review this request to delete my account and personal profile data. Finance or audit records may be retained only where legally required."}
+        </span>
+      </label>
+    </MutationForm>
+  );
+}
+
 export function BookingActions({
   booking,
   mode,

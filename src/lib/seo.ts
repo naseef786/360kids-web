@@ -265,6 +265,7 @@ export const PRIVATE_ROBOTS_PATHS = [
   "/api/",
   "/admin/",
   "/partner/",
+  "/parent/basket",
   "/parent/bookings",
   "/parent/profile",
   "/parent/saved",

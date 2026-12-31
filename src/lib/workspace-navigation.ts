@@ -42,6 +42,11 @@ export function buildWorkspaceLinks(
       ? [
           { label: dictionary.nav.overview, href: "/parent", icon: "home" },
           { label: dictionary.nav.exploreActivities, href: "/parent/activities", icon: "search" },
+          {
+            label: locale === "ar" ? "سلة الطلبات" : "Request basket",
+            href: "/parent/basket",
+            icon: "grid",
+          },
           { label: dictionary.nav.myBookings, href: "/parent/bookings", icon: "calendar" },
           { label: dictionary.nav.childrenAccount, href: "/parent/profile", icon: "person" },
           { label: dictionary.nav.savedActivities, href: "/parent/saved", icon: "heart" },
